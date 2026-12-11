@@ -458,6 +458,24 @@ class DriveService(private val context: Context) {
 
     fun isSignedIn(): Boolean = GoogleSignIn.getLastSignedInAccount(context) != null
 
+    /** Reads a file by name from the training folder; null when it doesn't exist. */
+    suspend fun readFile(fileName: String): Result<String?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val drive = buildDrive() ?: error("Not signed in to Google")
+            findFileId(drive, fileName)?.let { downloadById(drive, it) }
+        }
+    }
+
+    /** Creates or overwrites (in place) a file by name in the training folder. */
+    suspend fun writeFile(fileName: String, content: String, mimeType: String = "application/json"): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val drive = buildDrive() ?: error("Not signed in to Google")
+                uploadText(drive, fileName, content, mimeType)
+                Unit
+            }
+        }
+
     /**
      * The current training data for the sync/edit flows, with per-week overlays
      * folded in (same view the training log shows) — so the sync match-picker
