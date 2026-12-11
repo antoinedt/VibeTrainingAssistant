@@ -33,6 +33,19 @@ data class StravaTokens(
     val expiresAt: Long // epoch seconds
 )
 
+/** Richer activity record used by the Chicago section (heart rate, climb, effort). */
+data class StravaActivityDetail(
+    val id: Long,
+    val name: String,
+    val type: String,
+    val distanceMeters: Double,
+    val movingTimeSec: Int,
+    val startDateLocal: String,
+    val elevationGain: Double,
+    val averageHeartrate: Double?,
+    val sufferScore: Int?
+)
+
 data class StravaActivity(
     val id: Long,
     val name: String,
@@ -125,4 +138,47 @@ object StravaService {
         }
         all
     }
+
+    /** Fetches every activity that started after [afterEpoch] (epoch seconds),
+     *  paging until exhausted. Used by the Chicago 2027 section, which has its
+     *  own window independent of the Berlin cycle. */
+    suspend fun listActivitiesAfter(accessToken: String, afterEpoch: Long): List<StravaActivityDetail> =
+        withContext(Dispatchers.IO) {
+            val all = mutableListOf<StravaActivityDetail>()
+            var page = 1
+            val perPage = 200
+            while (true) {
+                val req = Request.Builder()
+                    .url("$ACTIVITIES_URL?per_page=$perPage&page=$page&after=$afterEpoch")
+                    .header("Authorization", "Bearer $accessToken")
+                    .build()
+                val items = client.newCall(req).execute().use { resp ->
+                    val text = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) error("Strava activities request failed (${resp.code}).")
+                    JSONArray(text)
+                }
+                if (items.length() == 0) break
+                for (i in 0 until items.length()) {
+                    val o = items.getJSONObject(i)
+                    all.add(
+                        StravaActivityDetail(
+                            id = o.optLong("id"),
+                            name = o.optString("name"),
+                            type = o.optString("sport_type", o.optString("type")),
+                            distanceMeters = o.optDouble("distance", 0.0),
+                            movingTimeSec = o.optInt("moving_time", 0),
+                            startDateLocal = o.optString("start_date_local"),
+                            elevationGain = o.optDouble("total_elevation_gain", 0.0),
+                            averageHeartrate = if (o.has("average_heartrate") && !o.isNull("average_heartrate"))
+                                o.optDouble("average_heartrate") else null,
+                            sufferScore = if (o.has("suffer_score") && !o.isNull("suffer_score"))
+                                o.optInt("suffer_score") else null
+                        )
+                    )
+                }
+                if (items.length() < perPage) break
+                page++
+            }
+            all
+        }
 }
