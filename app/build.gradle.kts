@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -85,5 +86,11 @@ dependencies {
     implementation(libs.google.api.services.drive)
     implementation(libs.google.auth.library.oauth2)
     implementation(libs.google.play.services.auth)
+    // VibeGym section
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.documentfile)
+    implementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)
 }
