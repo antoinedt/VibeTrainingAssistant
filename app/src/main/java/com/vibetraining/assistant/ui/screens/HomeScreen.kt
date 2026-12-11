@@ -19,6 +19,7 @@ import com.vibetraining.assistant.data.PreferencesManager
 fun HomeScreen(
     onTraining: () -> Unit,
     onCompare: () -> Unit,
+    onGym: () -> Unit,
     onChicago: () -> Unit,
     onSettings: () -> Unit
 ) {
@@ -94,6 +95,13 @@ fun HomeScreen(
                     description = "Montréal · Chicago · Berlin",
                     icon = "📊",
                     onClick = onCompare
+                )
+
+                MainButton(
+                    label = "Gym",
+                    description = "VibeGym sessions and workouts",
+                    icon = "🏋️",
+                    onClick = onGym
                 )
             }
 

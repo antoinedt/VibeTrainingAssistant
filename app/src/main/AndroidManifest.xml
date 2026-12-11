@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- VibeGym section: rest-timer buzz. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Self-update: installing a newer Vibe Training build (you confirm each one). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
