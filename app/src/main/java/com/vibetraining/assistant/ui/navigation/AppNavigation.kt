@@ -5,6 +5,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.vibetraining.assistant.gym.GymScreen
+import com.vibetraining.assistant.ui.screens.ChicagoScreen
 import com.vibetraining.assistant.ui.screens.CompareScreen
 import com.vibetraining.assistant.ui.screens.HomeScreen
 import com.vibetraining.assistant.ui.screens.SettingsScreen
@@ -16,6 +17,7 @@ sealed class Screen(val route: String) {
     object Compare : Screen("compare")
     object Settings : Screen("settings")
     object Gym : Screen("gym")
+    object Chicago : Screen("chicago")
 }
 
 @Composable
@@ -27,6 +29,7 @@ fun AppNavigation() {
                 onTraining = { navController.navigate(Screen.Training.route) },
                 onCompare = { navController.navigate(Screen.Compare.route) },
                 onGym = { navController.navigate(Screen.Gym.route) },
+                onChicago = { navController.navigate(Screen.Chicago.route) },
                 onSettings = { navController.navigate(Screen.Settings.route) }
             )
         }
@@ -35,6 +38,9 @@ fun AppNavigation() {
         }
         composable(Screen.Compare.route) {
             CompareScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Screen.Chicago.route) {
+            ChicagoScreen(onBack = { navController.popBackStack() })
         }
         composable(Screen.Gym.route) {
             GymScreen()

@@ -15,6 +15,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.vibetraining.assistant.data.PreferencesManager
+import com.vibetraining.assistant.update.AppUpdater
+import com.vibetraining.assistant.update.UpdateState
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -24,6 +26,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     val prefsManager = remember { PreferencesManager(context) }
     val scope = rememberCoroutineScope()
     val snackbarHost = remember { SnackbarHostState() }
+
+    val updateState by AppUpdater.state.collectAsState()
+    val updateAvailable by AppUpdater.available.collectAsState()
 
     val prefs by prefsManager.preferences.collectAsState(
         initial = com.vibetraining.assistant.data.AppPreferences()
@@ -178,6 +183,25 @@ fun SettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Save")
+            }
+
+            HorizontalDivider()
+            Text("App version", style = MaterialTheme.typography.titleMedium)
+            Text("You have ${AppUpdater.currentVersion(context)}.")
+            val updateLine = when (val u = updateState) {
+                UpdateState.Checking -> "Checking for updates…"
+                UpdateState.UpToDate -> "You have the newest build."
+                is UpdateState.Downloading -> "Downloading ${u.version}… ${(u.progress * 100).toInt()}%"
+                is UpdateState.Installing -> "Installing ${u.version}…"
+                is UpdateState.Failed -> u.message
+                else -> updateAvailable?.let { "Version $it is available." }
+            }
+            updateLine?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { AppUpdater.check(context) }) { Text("Check for updates") }
+                if (updateAvailable != null) {
+                    Button(onClick = { AppUpdater.update(context) }) { Text("Update") }
+                }
             }
         }
     }

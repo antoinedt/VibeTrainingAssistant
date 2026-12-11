@@ -37,10 +37,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The in-app updater reads "Build <N>" from this title and compares N with its
+      # versionCode (also the run number), so keep the title in this form.
       - name: Publish release
         run: |
           gh release create latest VibeTraining.apk \
-            --title "Latest Build" \
+            --title "Build ${{ github.run_number }}" \
             --notes "Auto-built from commit ${{ github.sha }}" \
             --prerelease
         env:

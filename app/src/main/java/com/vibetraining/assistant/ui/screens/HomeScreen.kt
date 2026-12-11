@@ -20,6 +20,7 @@ fun HomeScreen(
     onTraining: () -> Unit,
     onCompare: () -> Unit,
     onGym: () -> Unit,
+    onChicago: () -> Unit,
     onSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -58,7 +59,7 @@ fun HomeScreen(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Berlin 2026",
+                    text = "Chicago 2027",
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -75,6 +76,13 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                MainButton(
+                    label = "Chicago 2027",
+                    description = "Winter base · Dec–May",
+                    icon = "🏁",
+                    onClick = onChicago
+                )
+
                 MainButton(
                     label = "Training Log",
                     description = "Berlin W1–W26",
