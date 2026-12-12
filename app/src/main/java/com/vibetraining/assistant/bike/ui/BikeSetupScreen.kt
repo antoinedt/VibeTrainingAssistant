@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,6 +56,7 @@ import com.vibetraining.assistant.bike.ble.TrainerConnectionState
 import com.vibetraining.assistant.bike.data.BikeSettings
 import com.vibetraining.assistant.bike.data.BikeSettingsStore
 import com.vibetraining.assistant.bike.data.BikeThemes
+import com.vibetraining.assistant.bike.data.BikeRiders
 import com.vibetraining.assistant.bike.garmin.GarminLoginResult
 import com.vibetraining.assistant.bike.session.ChicagoBikeSessions
 import com.vibetraining.assistant.bike.session.ResistanceMode
@@ -151,6 +155,17 @@ fun BikeSetupScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             BikeThemes.all.forEach { (key, label) ->
                                 FilterChip(s?.theme == key, { scope.launch { store.saveTheme(key) } }, { Text(if (key == "chicago") "Chicago" else label) })
+                            }
+                        }
+                        Text("Rider", fontWeight = FontWeight.SemiBold)
+                        RiderPreview(
+                            rider = s?.rider ?: "classic",
+                            theme = s?.theme ?: "chicago",
+                            modifier = Modifier.width(192.dp).aspectRatio(96f / 52f),
+                        )
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            BikeRiders.all.forEach { (key, label) ->
+                                FilterChip(s?.rider == key, { scope.launch { store.saveRider(key) } }, { Text(label) })
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {

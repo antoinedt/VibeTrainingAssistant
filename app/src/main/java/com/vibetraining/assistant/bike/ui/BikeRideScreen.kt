@@ -73,7 +73,7 @@ private fun kindLabel(k: BlockKind) = when (k) {
 }
 
 @Composable
-fun BikeRideScreen(engine: IndoorRideEngine, theme: String, steps: List<GameStep>, onFinished: () -> Unit) {
+fun BikeRideScreen(engine: IndoorRideEngine, theme: String, rider: String, steps: List<GameStep>, onFinished: () -> Unit) {
     val s by engine.state.collectAsState()
     val trainerState by BikeDevices.trainer.connectionState.collectAsState()
     var confirmEnd by remember { mutableStateOf(false) }
@@ -98,6 +98,7 @@ fun BikeRideScreen(engine: IndoorRideEngine, theme: String, steps: List<GameStep
     ) {
         GameView(
             theme = theme,
+            rider = rider,
             steps = steps,
             elapsedMillis = s.elapsedMillis,
             chaserGap = s.chaserGap,
