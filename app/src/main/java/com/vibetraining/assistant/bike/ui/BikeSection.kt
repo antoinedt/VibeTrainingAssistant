@@ -1,0 +1,77 @@
+package com.vibetraining.assistant.bike.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.vibetraining.assistant.bike.BikeDevices
+import com.vibetraining.assistant.bike.data.BikeSettings
+import com.vibetraining.assistant.bike.session.BlockKind
+import com.vibetraining.assistant.bike.session.IndoorRideEngine
+import com.vibetraining.assistant.bike.session.Workout
+
+private enum class Page { Setup, ScanTrainer, ScanHr, ScanClick, Ride, Summary }
+
+/** The indoor bike section: setup, pairing, the ride with its game, and the summary. */
+@Composable
+fun BikeSection(onBack: () -> Unit) {
+    val context = LocalContext.current
+    remember { BikeDevices.init(context); true }
+    val scope = rememberCoroutineScope()
+    var page by remember { mutableStateOf(Page.Setup) }
+    var engine by remember { mutableStateOf<IndoorRideEngine?>(null) }
+    var theme by remember { mutableStateOf("chicago") }
+    var steps by remember { mutableStateOf(emptyList<GameStep>()) }
+
+    fun start(w: Workout, s: BikeSettings) {
+        val kinds = IndoorRideEngine.classify(w)
+        steps = w.steps.mapIndexed { i, st ->
+            GameStep(
+                when (kinds[i]) {
+                    BlockKind.WARMUP -> "warm"; BlockKind.HARD -> "hard"
+                    BlockKind.EASY -> "easy"; BlockKind.COOLDOWN -> "cool"
+                },
+                st.seconds,
+            )
+        }
+        theme = s.theme
+        engine = IndoorRideEngine(
+            workout = w,
+            trainer = BikeDevices.trainer,
+            riderMassKg = s.weightKg.toDouble(),
+            ftp = s.ftp,
+            mode = s.mode,
+            heartRateManager = BikeDevices.heartRate,
+        ).also { it.start(scope) }
+        page = Page.Ride
+    }
+
+    BackHandler(enabled = page == Page.ScanTrainer || page == Page.ScanHr || page == Page.ScanClick) { page = Page.Setup }
+
+    when (page) {
+        Page.Setup -> BikeSetupScreen(
+            onBack = onBack,
+            onScanTrainer = { page = Page.ScanTrainer },
+            onScanHr = { page = Page.ScanHr },
+            onScanClick = { page = Page.ScanClick },
+            onStart = ::start,
+        )
+        Page.ScanTrainer -> SensorScanScreen(
+            "Smart trainer", "Looking for trainers (FTMS or power)…", BikeDevices.trainer,
+        ) { page = Page.Setup }
+        Page.ScanHr -> SensorScanScreen(
+            "Heart-rate strap", "Looking for heart-rate straps…", BikeDevices.heartRate,
+        ) { page = Page.Setup }
+        Page.ScanClick -> SensorScanScreen(
+            "Zwift Click", "Press a button on the Click to wake it…", BikeDevices.click,
+        ) { page = Page.Setup }
+        Page.Ride -> engine?.let { BikeRideScreen(it, theme, steps) { page = Page.Summary } } ?: run { page = Page.Setup }
+        Page.Summary -> engine?.let {
+            BikeSummaryScreen(it) { it.discard(); engine = null; page = Page.Setup }
+        } ?: run { page = Page.Setup }
+    }
+}
