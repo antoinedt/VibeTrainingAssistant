@@ -53,11 +53,14 @@ object TcxWriter {
         for (p in points) {
             sb.append("          <Trackpoint>\n")
             sb.append("            <Time>").append(iso(p.timeMillis)).append("</Time>\n")
-            sb.append("            <Position>\n")
-            sb.append("              <LatitudeDegrees>").append(fmt(p.lat)).append("</LatitudeDegrees>\n")
-            sb.append("              <LongitudeDegrees>").append(fmt(p.lon)).append("</LongitudeDegrees>\n")
-            sb.append("            </Position>\n")
-            sb.append("            <AltitudeMeters>").append(fmt(p.elevation)).append("</AltitudeMeters>\n")
+            // Indoor rides carry no GPS: leave Position out so nothing lands at 0,0.
+            if (p.lat != 0.0 || p.lon != 0.0) {
+                sb.append("            <Position>\n")
+                sb.append("              <LatitudeDegrees>").append(fmt(p.lat)).append("</LatitudeDegrees>\n")
+                sb.append("              <LongitudeDegrees>").append(fmt(p.lon)).append("</LongitudeDegrees>\n")
+                sb.append("            </Position>\n")
+                sb.append("            <AltitudeMeters>").append(fmt(p.elevation)).append("</AltitudeMeters>\n")
+            }
             sb.append("            <DistanceMeters>").append(fmt(p.distanceMeters)).append("</DistanceMeters>\n")
             if (p.cadenceRpm > 0) {
                 sb.append("            <Cadence>").append(p.cadenceRpm.coerceAtMost(254)).append("</Cadence>\n")

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}</style>
+</head><body><canvas id="c" width="256" height="144"></canvas>
+<script src="game2.js"></script>
+<script>
+/* Driver for the Vibe indoor bike ride. Kotlin calls vibe.init once and vibe.update
+   about four times a second; the game animates at the screen's frame rate in between. */
+(function () {
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  var game = null, anim = 0, last = performance.now();
+  var st = { t: 0, gap: 1, under: false, cadence: 0, running: false, at: performance.now() };
+  window.vibe = {
+    init: function (theme, steps) {
+      game = BikeGame.create(ctx, theme, { pxPerSec: 24 });
+      game.setSession(steps);
+    },
+    setTheme: function (theme) { if (game) game.setTheme(theme); },
+    update: function (t, gap, under, cadence, running) {
+      st.t = t; st.gap = gap; st.under = under; st.cadence = cadence; st.running = running; st.at = performance.now();
+    }
+  };
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (st.running) anim += dt;
+    if (!game) return;
+    var ahead = st.running ? Math.min(0.5, (now - st.at) / 1000) : 0;
+    game.draw({ t: st.t + ahead, anim: anim, gap: st.gap, under: st.under, cadence: st.cadence });
+  }
+  requestAnimationFrame(frame);
+})();
+</script></body></html>

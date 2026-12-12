@@ -1,0 +1,294 @@
+package com.vibetraining.assistant.bike.ui
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.vibetraining.assistant.bike.BikeDevices
+import com.vibetraining.assistant.bike.ble.TrainerConnectionState
+import com.vibetraining.assistant.bike.data.BikeSettings
+import com.vibetraining.assistant.bike.data.BikeSettingsStore
+import com.vibetraining.assistant.bike.data.BikeThemes
+import com.vibetraining.assistant.bike.garmin.GarminLoginResult
+import com.vibetraining.assistant.bike.session.ChicagoBikeSessions
+import com.vibetraining.assistant.bike.session.ResistanceMode
+import com.vibetraining.assistant.bike.session.Workout
+import com.vibetraining.assistant.bike.session.WorkoutLibrary
+import com.vibetraining.assistant.data.ChicagoPlan
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BikeSetupScreen(
+    onBack: () -> Unit,
+    onScanTrainer: () -> Unit,
+    onScanHr: () -> Unit,
+    onScanClick: () -> Unit,
+    onStart: (Workout, BikeSettings) -> Unit,
+) {
+    val context = LocalContext.current
+    val store = remember { BikeSettingsStore(context) }
+    val settings by store.settings.collectAsState(initial = null)
+    val scope = rememberCoroutineScope()
+    val trainerState by BikeDevices.trainer.connectionState.collectAsState()
+    val trainerName by BikeDevices.trainer.connectedDeviceName.collectAsState()
+    val hrState by BikeDevices.heartRate.connectionState.collectAsState()
+    val hr by BikeDevices.heartRate.heartRate.collectAsState()
+    val clickState by BikeDevices.click.connectionState.collectAsState()
+    val garminConnected by BikeDevices.garmin.isConnected.collectAsState(initial = false)
+    var showGarmin by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
+
+    val today = remember { LocalDate.now() }
+    val thisWeek = remember { ChicagoPlan.weekOf(today) }
+    val planSessions = remember {
+        ChicagoBikeSessions.fromPlan().filter { (it.id.removePrefix("chicago-w").toIntOrNull() ?: 0) >= thisWeek }
+    }
+    var selected by remember { mutableStateOf<Workout?>(null) }
+    LaunchedEffect(planSessions) { if (selected == null) selected = planSessions.firstOrNull() ?: WorkoutLibrary.all.first() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Indoor bike") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            )
+        },
+        bottomBar = {
+            val s = settings
+            val w = selected
+            Button(
+                onClick = { if (s != null && w != null) onStart(w, s) },
+                enabled = s != null && w != null,
+                modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
+            ) { Text(if (w == null) "Pick a workout" else "Start: ${w.name.substringBefore(":")} · ${w.totalSeconds / 60} min") }
+        },
+    ) { pad ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Devices", fontWeight = FontWeight.SemiBold)
+                        DeviceRow("Trainer", if (trainerState == TrainerConnectionState.Connected) trainerName ?: "Connected" else "Not connected (demo ride)", onScanTrainer)
+                        DeviceRow("Heart rate", if (hrState == TrainerConnectionState.Connected) (if (hr > 0) "$hr bpm" else "Connected") else "Not connected", onScanHr)
+                        DeviceRow("Zwift Click", if (clickState == TrainerConnectionState.Connected) "Connected" else "Not connected", onScanClick)
+                    }
+                }
+            }
+            item {
+                val s = settings
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Rider", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (s == null) "…" else "%.0f kg · FTP %d W".format(s.weightKg, s.ftp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = { showProfile = true }) { Text("Edit") }
+                        }
+                        Text("Resistance", fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(s?.mode == ResistanceMode.GEARS, { scope.launch { store.saveMode(ResistanceMode.GEARS) } }, { Text("Gears") })
+                            FilterChip(s?.mode == ResistanceMode.ERG, { scope.launch { store.saveMode(ResistanceMode.ERG) } }, { Text("ERG") })
+                        }
+                        Text(
+                            if (s?.mode == ResistanceMode.ERG) "The trainer sets the watts for each interval."
+                            else "You hold the watts by shifting. Drop under target on a hard interval and the chaser closes in.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text("Game look", fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            BikeThemes.all.forEach { (key, label) ->
+                                FilterChip(s?.theme == key, { scope.launch { store.saveTheme(key) } }, { Text(if (key == "chicago") "Chicago" else label) })
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Garmin Connect", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (garminConnected) "Connected" else "Not connected",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (garminConnected) TextButton(onClick = { scope.launch { BikeDevices.garmin.disconnect() } }) { Text("Disconnect") }
+                            else TextButton(onClick = { showGarmin = true }) { Text("Connect") }
+                        }
+                    }
+                }
+            }
+            if (planSessions.isNotEmpty()) {
+                item { Text("Chicago plan, Tuesday sessions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+                items(planSessions, key = { it.id }) { w ->
+                    val wk = w.id.removePrefix("chicago-w").toIntOrNull()
+                    WorkoutRow(w, if (wk == thisWeek) "This week" else null, selected?.id == w.id) { selected = w }
+                }
+            }
+            item { Text("Workouts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+            items(WorkoutLibrary.all, key = { it.id }) { w -> WorkoutRow(w, null, selected?.id == w.id) { selected = w } }
+            item { Spacer(Modifier.height(8.dp)) }
+        }
+    }
+
+    if (showProfile) settings?.let { s ->
+        var weight by remember { mutableStateOf("%.0f".format(s.weightKg)) }
+        var ftp by remember { mutableStateOf(s.ftp.toString()) }
+        AlertDialog(
+            onDismissRequest = { showProfile = false },
+            title = { Text("Rider") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(weight, { weight = it }, label = { Text("Weight (kg)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(ftp, { ftp = it }, label = { Text("FTP (W)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    Text("Workout targets are set as a share of FTP.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val wv = weight.replace(',', '.').toFloatOrNull()
+                    val fv = ftp.toIntOrNull()
+                    if (wv != null && fv != null) { scope.launch { store.saveProfile(wv, fv) }; showProfile = false }
+                    else Toast.makeText(context, "Enter numbers for weight and FTP", Toast.LENGTH_SHORT).show()
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showProfile = false }) { Text("Cancel") } },
+        )
+    }
+    if (showGarmin) GarminLoginDialog { showGarmin = false }
+}
+
+@Composable
+private fun DeviceRow(label: String, status: String, onConnect: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label)
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        OutlinedButton(onClick = onConnect) { Text("Pair") }
+    }
+}
+
+@Composable
+private fun WorkoutRow(w: Workout, badge: String?, selected: Boolean, onClick: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = if (selected) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors(),
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(w.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (badge != null) Text(badge, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth().height(18.dp), horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.Bottom) {
+                w.steps.forEach { st ->
+                    val h = 0.3f + (st.ftpFraction.toFloat() - 0.4f).coerceIn(0f, 1f) * 0.7f
+                    Box(Modifier.weight(st.seconds.toFloat()).height((18 * h).dp).background(zoneColor(st.ftpFraction)))
+                }
+            }
+            Text(
+                "${w.totalSeconds / 60} min · ${"●".repeat(w.difficulty)}${"○".repeat((5 - w.difficulty).coerceAtLeast(0))}",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GarminLoginDialog(onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var mfa by remember { mutableStateOf("") }
+    var needMfa by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Connect Garmin") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Your Garmin login is used once to get a token kept only on this phone. Garmin has no official upload service, so this can stop working if Garmin changes its site.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(email, { email = it }, label = { Text("Garmin email") }, singleLine = true, enabled = !needMfa && !busy)
+                OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true,
+                    enabled = !needMfa && !busy, visualTransformation = PasswordVisualTransformation())
+                if (needMfa) OutlinedTextField(mfa, { mfa = it }, label = { Text("Code from Garmin") }, singleLine = true, enabled = !busy)
+                status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && (if (needMfa) mfa.isNotBlank() else email.isNotBlank() && password.isNotBlank()),
+                onClick = {
+                    busy = true; status = "Connecting…"
+                    scope.launch {
+                        val r = if (needMfa) BikeDevices.garmin.submitMfa(mfa) else BikeDevices.garmin.beginLogin(email, password)
+                        busy = false
+                        when (r) {
+                            is GarminLoginResult.Success -> { Toast.makeText(context, "Connected to Garmin", Toast.LENGTH_SHORT).show(); onDismiss() }
+                            GarminLoginResult.MfaRequired -> { needMfa = true; status = "Enter the code Garmin just sent you." }
+                            is GarminLoginResult.Error -> status = r.message
+                        }
+                    }
+                },
+            ) { Text(if (needMfa) "Verify" else "Connect") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
+    )
+}

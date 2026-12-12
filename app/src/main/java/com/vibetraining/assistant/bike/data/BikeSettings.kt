@@ -1,0 +1,60 @@
+package com.vibetraining.assistant.bike.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.vibetraining.assistant.bike.session.ResistanceMode
+import com.vibetraining.assistant.data.dataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/** The one rider profile plus the indoor bike section's own choices. */
+data class BikeSettings(
+    val weightKg: Float = 75f,
+    val ftp: Int = 200,
+    val mode: ResistanceMode = ResistanceMode.GEARS,
+    /** Game look: "chicago", "storm" or "neon". */
+    val theme: String = "chicago",
+    /** True once Strava was authorized with upload rights from this section. */
+    val stravaCanWrite: Boolean = false,
+)
+
+object BikeThemes {
+    val all = listOf(
+        "chicago" to "Chicago coach chase",
+        "storm" to "Storm Valley",
+        "neon" to "Neon grid",
+    )
+    fun label(key: String) = all.firstOrNull { it.first == key }?.second ?: all.first().second
+}
+
+class BikeSettingsStore(private val context: Context) {
+    private object K {
+        val WEIGHT = floatPreferencesKey("bike_weight_kg")
+        val FTP = intPreferencesKey("bike_ftp")
+        val MODE = stringPreferencesKey("bike_mode")
+        val THEME = stringPreferencesKey("bike_theme")
+        val STRAVA_WRITE = booleanPreferencesKey("strava_can_write")
+    }
+
+    val settings: Flow<BikeSettings> = context.dataStore.data.map { p ->
+        BikeSettings(
+            weightKg = p[K.WEIGHT] ?: 75f,
+            ftp = p[K.FTP] ?: 200,
+            mode = runCatching { ResistanceMode.valueOf(p[K.MODE] ?: "GEARS") }.getOrDefault(ResistanceMode.GEARS),
+            theme = p[K.THEME] ?: "chicago",
+            stravaCanWrite = p[K.STRAVA_WRITE] ?: false,
+        )
+    }
+
+    suspend fun saveProfile(weightKg: Float, ftp: Int) = context.dataStore.edit {
+        it[K.WEIGHT] = weightKg.coerceIn(30f, 200f)
+        it[K.FTP] = ftp.coerceIn(50, 600)
+    }
+    suspend fun saveMode(mode: ResistanceMode) = context.dataStore.edit { it[K.MODE] = mode.name }
+    suspend fun saveTheme(theme: String) = context.dataStore.edit { it[K.THEME] = theme }
+    suspend fun saveStravaCanWrite(v: Boolean) = context.dataStore.edit { it[K.STRAVA_WRITE] = v }
+}

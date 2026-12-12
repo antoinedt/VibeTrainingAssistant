@@ -13,7 +13,8 @@ import java.time.ZoneOffset
 /** OAuth redirect target — must match the intent filter in AndroidManifest.xml
  *  and the Authorization Callback Domain (`strava-auth`) in the Strava app. */
 const val STRAVA_REDIRECT_URI = "vibe://strava-auth"
-private const val STRAVA_SCOPE = "activity:read_all"
+/** Read for the training logs; write so the indoor bike section can upload rides. */
+private const val STRAVA_SCOPE = "activity:read_all,activity:write"
 private const val TOKEN_URL = "https://www.strava.com/oauth/token"
 private const val ACTIVITIES_URL = "https://www.strava.com/api/v3/athlete/activities"
 

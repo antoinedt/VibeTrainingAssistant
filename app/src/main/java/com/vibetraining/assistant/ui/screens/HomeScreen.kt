@@ -21,6 +21,7 @@ fun HomeScreen(
     onCompare: () -> Unit,
     onGym: () -> Unit,
     onChicago: () -> Unit,
+    onBike: () -> Unit,
     onSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -81,6 +82,13 @@ fun HomeScreen(
                     description = "Winter base · Dec–May",
                     icon = "🏁",
                     onClick = onChicago
+                )
+
+                MainButton(
+                    label = "Indoor bike",
+                    description = "Interval sessions · side-scroller",
+                    icon = "🚴",
+                    onClick = onBike
                 )
 
                 MainButton(

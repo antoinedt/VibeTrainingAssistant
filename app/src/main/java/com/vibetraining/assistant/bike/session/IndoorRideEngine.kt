@@ -25,6 +25,8 @@ enum class ResistanceMode { ERG, GEARS }
 data class IndoorRideState(
     val status: RideStatus = RideStatus.NotStarted,
     val elapsedSeconds: Long = 0L,
+    /** Same clock in milliseconds, so the game scrolls smoothly between ticks. */
+    val elapsedMillis: Long = 0L,
     val sessionSeconds: Int = 0,
     val distanceMeters: Double = 0.0,
     val speedKmh: Double = 0.0,
@@ -184,6 +186,7 @@ class IndoorRideEngine(
         _state.value = _state.value.copy(
             status = RideStatus.Running,
             elapsedSeconds = sec,
+            elapsedMillis = elapsedMs,
             distanceMeters = distance,
             speedKmh = CyclingPhysics.msToKmh(speedMs),
             powerWatts = power,
