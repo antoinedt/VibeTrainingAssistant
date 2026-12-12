@@ -29,6 +29,7 @@ data class GameStep(val kind: String, val seconds: Int)
 @Composable
 fun GameView(
     theme: String,
+    rider: String,
     steps: List<GameStep>,
     elapsedMillis: Long,
     chaserGap: Float,
@@ -60,8 +61,8 @@ fun GameView(
     val stepsJson = remember(steps) {
         JSONArray().apply { steps.forEach { put(JSONObject().put("kind", it.kind).put("seconds", it.seconds)) } }.toString()
     }
-    LaunchedEffect(ready, theme, stepsJson) {
-        if (ready) web?.evaluateJavascript("vibe.init(${JSONObject.quote(theme)}, $stepsJson)", null)
+    LaunchedEffect(ready, theme, rider, stepsJson) {
+        if (ready) web?.evaluateJavascript("vibe.init(${JSONObject.quote(theme)}, $stepsJson, ${JSONObject.quote(rider)})", null)
     }
     LaunchedEffect(ready, elapsedMillis, chaserGap, underTarget, cadence, running) {
         if (!ready) return@LaunchedEffect
@@ -70,6 +71,36 @@ fun GameView(
             elapsedMillis / 1000.0, chaserGap, underTarget, cadence, running,
         )
         web?.evaluateJavascript(js, null)
+    }
+    DisposableEffect(Unit) {
+        onDispose { web?.destroy(); web = null }
+    }
+}
+
+/** A small looping picture of one rider pedalling, for the rider picker. */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun RiderPreview(rider: String, theme: String, modifier: Modifier = Modifier) {
+    var ready by remember { mutableStateOf(false) }
+    var web by remember { mutableStateOf<WebView?>(null) }
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            WebView(ctx).apply {
+                settings.javaScriptEnabled = true
+                setBackgroundColor(Color.BLACK)
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) { ready = true }
+                }
+                loadUrl("file:///android_asset/game/rider.html")
+                web = this
+            }
+        },
+    )
+    LaunchedEffect(ready, rider, theme) {
+        if (ready) web?.evaluateJavascript("vibeRider.show(${JSONObject.quote(rider)}, ${JSONObject.quote(theme)})", null)
     }
     DisposableEffect(Unit) {
         onDispose { web?.destroy(); web = null }

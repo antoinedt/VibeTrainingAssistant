@@ -25,6 +25,7 @@ fun BikeSection(onBack: () -> Unit) {
     var page by remember { mutableStateOf(Page.Setup) }
     var engine by remember { mutableStateOf<IndoorRideEngine?>(null) }
     var theme by remember { mutableStateOf("chicago") }
+    var rider by remember { mutableStateOf("classic") }
     var steps by remember { mutableStateOf(emptyList<GameStep>()) }
 
     fun start(w: Workout, s: BikeSettings) {
@@ -39,6 +40,7 @@ fun BikeSection(onBack: () -> Unit) {
             )
         }
         theme = s.theme
+        rider = s.rider
         engine = IndoorRideEngine(
             workout = w,
             trainer = BikeDevices.trainer,
@@ -69,7 +71,7 @@ fun BikeSection(onBack: () -> Unit) {
         Page.ScanClick -> SensorScanScreen(
             "Zwift Click", "Press a button on the Click to wake it…", BikeDevices.click,
         ) { page = Page.Setup }
-        Page.Ride -> engine?.let { BikeRideScreen(it, theme, steps) { page = Page.Summary } } ?: run { page = Page.Setup }
+        Page.Ride -> engine?.let { BikeRideScreen(it, theme, rider, steps) { page = Page.Summary } } ?: run { page = Page.Setup }
         Page.Summary -> engine?.let {
             BikeSummaryScreen(it) { it.discard(); engine = null; page = Page.Setup }
         } ?: run { page = Page.Setup }

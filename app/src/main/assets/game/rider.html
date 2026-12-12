@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}</style>
+</head><body><canvas id="c" width="96" height="52"></canvas>
+<script src="game2.js"></script>
+<script>
+/* Rider picker preview: one rider pedalling, switching between the easy and the hard position. */
+(function () {
+  var ctx = document.getElementById('c').getContext('2d');
+  var rider = 'classic', theme = 'chicago', t = 0, phase = 0, scroll = 0, last = performance.now();
+  window.vibeRider = { show: function (r, th) { rider = r; theme = th; } };
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
+    var hard = Math.floor(t / 3) % 2 === 1;
+    phase += dt * (hard ? 95 : 80) / 60 * Math.PI * 2; scroll += dt * (hard ? 75 : 55);
+    BikeGame.riderCard(ctx, rider, theme, { phase: phase, hard: hard, t: t, scroll: scroll });
+  }
+  requestAnimationFrame(frame);
+})();
+</script></body></html>

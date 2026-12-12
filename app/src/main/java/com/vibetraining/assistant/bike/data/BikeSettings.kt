@@ -18,6 +18,8 @@ data class BikeSettings(
     val mode: ResistanceMode = ResistanceMode.GEARS,
     /** Game look: "chicago", "storm" or "neon". */
     val theme: String = "chicago",
+    /** Which of the 10 riders you ride as, see [BikeRiders]. */
+    val rider: String = "classic",
     /** True once Strava was authorized with upload rights from this section. */
     val stravaCanWrite: Boolean = false,
 )
@@ -31,12 +33,30 @@ object BikeThemes {
     fun label(key: String) = all.firstOrNull { it.first == key }?.second ?: all.first().second
 }
 
+/** The riders the game can draw; the keys match RIDERS in assets/game/game2.js. */
+object BikeRiders {
+    val all = listOf(
+        "classic" to "Classic",
+        "tt" to "Time trialist",
+        "mtb" to "Mountain biker",
+        "courier" to "City courier",
+        "retro" to "Retro pro",
+        "climber" to "Climber",
+        "ponytail" to "Ponytail",
+        "sprinter" to "Sprinter",
+        "robot" to "Robot",
+        "hero" to "Caped hero",
+    )
+    fun label(key: String) = all.firstOrNull { it.first == key }?.second ?: all.first().second
+}
+
 class BikeSettingsStore(private val context: Context) {
     private object K {
         val WEIGHT = floatPreferencesKey("bike_weight_kg")
         val FTP = intPreferencesKey("bike_ftp")
         val MODE = stringPreferencesKey("bike_mode")
         val THEME = stringPreferencesKey("bike_theme")
+        val RIDER = stringPreferencesKey("bike_rider")
         val STRAVA_WRITE = booleanPreferencesKey("strava_can_write")
     }
 
@@ -46,6 +66,7 @@ class BikeSettingsStore(private val context: Context) {
             ftp = p[K.FTP] ?: 200,
             mode = runCatching { ResistanceMode.valueOf(p[K.MODE] ?: "GEARS") }.getOrDefault(ResistanceMode.GEARS),
             theme = p[K.THEME] ?: "chicago",
+            rider = p[K.RIDER] ?: "classic",
             stravaCanWrite = p[K.STRAVA_WRITE] ?: false,
         )
     }
@@ -56,5 +77,6 @@ class BikeSettingsStore(private val context: Context) {
     }
     suspend fun saveMode(mode: ResistanceMode) = context.dataStore.edit { it[K.MODE] = mode.name }
     suspend fun saveTheme(theme: String) = context.dataStore.edit { it[K.THEME] = theme }
+    suspend fun saveRider(rider: String) = context.dataStore.edit { it[K.RIDER] = rider }
     suspend fun saveStravaCanWrite(v: Boolean) = context.dataStore.edit { it[K.STRAVA_WRITE] = v }
 }

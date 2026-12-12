@@ -318,7 +318,33 @@ function sceneAt(blocks, wx, maxTZ) {
   return { a: B.scene, b: null, f: 0, i: i };
 }
 
-function drawBackground(buf, theme, blocks, riderWorld, riderX, t, maxTZ) {
+/* a hazy far-off layer behind the 'far' one, made from the scene itself so every scene gets one */
+function backSpec(S) {
+  if (S._back !== undefined) return S._back;
+  var F = S.far, sky = S.sky[S.sky.length - 1], b = null;
+  if (F && F.shape !== 'none') {
+    var base = F.shape === 'skyline' ? F.pal.c : F.c;
+    var col = mix(base, sky, 0.6), col2 = mix(base, sky, 0.45);
+    if (F.shape === 'skyline') b = { kind: 'blocks', top: ((F.base || 10) + (F.amp || 20)) * 1.1, seed: (F.seed || 1) + 5, c: col, hi: col2, win: F.pal.lit > 0.4 || S.stars ? mix(F.pal.win, col, 0.5) : null };
+    else b = { kind: 'ridge', L: { base: (F.base || 10) + 14, amp: (F.amp || 20) * 0.8, seed: (F.seed || 1) + 2.3 }, c: col, hi: col2 };
+  }
+  S._back = b; return b;
+}
+function backTop(B, coord) {
+  if (!B) return G;
+  if (B.kind === 'blocks') { var cell = Math.floor(coord / 13); return G - Math.round(B.top * (0.4 + 0.6 * hsh(cell * 1.31 + B.seed))); }
+  return G - SHAPES.mountains(B.L, coord);
+}
+function backColor(B, coord, y, top) {
+  if (!B || y < top) return null;
+  if (y === top) return B.hi;
+  if (B.win && B.kind === 'blocks' && (y & 3) === 1 && (Math.floor(coord) % 3) === 1 && hsh(Math.floor(coord) * 7 + y * 3 + B.seed) > 0.72) return B.win;
+  return B.c;
+}
+/* how fast each ground row slides: the far edge slower than the rider's line, the bottom edge faster */
+function rowSpeed(y) { return 0.8 + (y - G) * 0.025; }
+function drawBackground(buf, theme, blocks, riderWorld, riderX, t, maxTZ, scroll) {
+  if (scroll === undefined) scroll = riderWorld;
   var mode = theme.mode, pick = theme.picker, here = sceneAt(blocks, riderWorld, maxTZ);
   var Sa = here.a, Sb = here.b, sf = here.f;
   // the sun follows the sky blend, so it rises or sets through a transition
@@ -331,12 +357,12 @@ function drawBackground(buf, theme, blocks, riderWorld, riderX, t, maxTZ) {
   for (var sx = 0; sx < W; sx++) {
     var wx = riderWorld + (sx - riderX);
     var col = sceneAt(blocks, wx, maxTZ), A = col.a, B = col.b, f = col.f;
-    var farX = riderWorld * 0.22 + sx, midX = riderWorld * 0.5 + sx, cloudX = riderWorld * 0.08 + sx + t * 3;
+    var backX = scroll * 0.08 + sx, farX = scroll * 0.2 + sx, midX = scroll * 0.45 + sx, cloudX = scroll * 0.035 + sx + t * 3;
     // sky + clouds + sun
     for (var y = 0; y < G; y++) {
       var c = pick.at(skyAt(Sa, sx, y, mode), Sb ? skyAt(Sb, sx, y, mode) : null, sf, sx, y);
       if ((Sa.stars || (Sb && Sb.stars)) && y < 60) {
-        var st = hsh(Math.floor(sx + riderWorld * 0.02) * 17 + y * 131);
+        var st = hsh(Math.floor(sx + scroll * 0.01) * 17 + y * 131);
         var on = (Sa.stars ? 1 - sf : 0) + (Sb && Sb.stars ? sf : 0);
         if (st > 1 - 0.012 * on) c = (st > 0.9995 && (Math.floor(t * 3 + sx) % 3 === 0)) ? hx('#9fdfff') : hx('#ffffff');
       }
@@ -350,12 +376,22 @@ function drawBackground(buf, theme, blocks, riderWorld, riderX, t, maxTZ) {
       if (ca || cb) { var cc = (ca && cb) ? pick.at(ca, cb, sf, sx, y) : (ca ? (bay(sx, y) < 1 - sf ? ca : null) : (bay(sx, y) < sf ? cb : null)); if (cc) c = cc; }
       buf.px(sx, y, c);
     }
-    // far + mid layers
+    // back + far + mid layers
+    var bA = backSpec(A), bB = B ? backSpec(B) : null;
+    if (bA || bB) {
+      var tA = backTop(bA, backX), tB = bB ? backTop(bB, backX) : tA, top = Math.round(B ? (bA ? tA + (tB - tA) * f : tB) : tA);
+      for (var by = top; by < G; by++) {
+        var ka = bA ? backColor(bA, backX, by, top) : null, kb = bB ? backColor(bB, backX, by, top) : null;
+        var kc = (ka && kb) ? pick.at(ka, kb, f, sx, by) : (ka ? (B && bay(sx, by) < f ? null : ka) : (kb && bay(sx, by) < f ? kb : null));
+        if (kc) buf.px(sx, by, kc);
+      }
+    }
     drawLayerCol(buf, pick, sx, farX, A.far, B ? B.far : null, f, t);
     drawLayerCol(buf, pick, sx, midX, A.mid, B ? B.mid : null, f, t);
     // ground
     for (var gy = G; gy < STRIP; gy++) {
-      var ga = groundAt(A.ground, wx, gy, sx, t), gb = B ? groundAt(B.ground, wx, gy, sx, t) : null;
+      var gu = scroll * rowSpeed(gy) + sx;
+      var ga = groundAt(A.ground, gu, gy, sx, t), gb = B ? groundAt(B.ground, gu, gy, sx, t) : null;
       var gc = (ga && gb) ? pick.at(ga, gb, f, sx, gy) : (ga || gb);
       if (gc) buf.px(sx, gy, gc);
     }
@@ -549,57 +585,6 @@ function wheel(p, cx, cy, r, ang, C) {
   for (var s = 0; s < 3; s++) { var a = ang + s * Math.PI / 3 * 2; p.line(cx, cy, cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2), C.spoke || C.rim); }
   p.r(cx - 1, cy - 1, 2, 2, C.frame2);
 }
-/* the player: a road cyclist, facing right. phase = crank angle; hard = on the drops; done = coasting, arms up */
-function drawRider(p, C, phase, hard, done, t) {
-  var gy = 42, rx = 12, fx = 35, ay = 35, bbx = 22, bby = 36, cr = 4;
-  var bob = hard ? Math.round(Math.sin(phase * 2) * 0.6) : 0;
-  var hipX = 19, hipY = 20 + bob;
-  var shX = hard ? 30 : 28, shY = (hard ? 16 : 13) + bob;
-  var hdX = hard ? 34 : 32, hdY = (hard ? 12 : 9) + bob;
-  var handX = hard ? 36 : 35, handY = hard ? 25 : 22;
-  if (done) { shX = 26; shY = 11; hdX = 29; hdY = 6; }
-  var pNear = [bbx + Math.cos(phase) * cr, bby + Math.sin(phase) * cr], pFar = [bbx - Math.cos(phase) * cr, bby - Math.sin(phase) * cr];
-  // far leg
-  var kf = ik(hipX, hipY, pFar[0], pFar[1], 11, 11);
-  p.line(hipX, hipY, kf[0], kf[1], C.shorts2 || C.shorts, 3); p.line(kf[0], kf[1], pFar[0], pFar[1] - 1, C.skin2, 2); p.r(pFar[0] - 1, pFar[1] - 1, 3, 2, C.shoe2 || C.frame2);
-  // wheels + frame
-  var wa = phase * 1.6;
-  wheel(p, rx, ay, 7, wa, C); wheel(p, fx, ay, 7, wa, C);
-  p.line(rx, ay, bbx, bby, C.frame2, 2); p.line(rx, ay, 19, 22, C.frame2, 1);
-  p.line(bbx, bby, 18, 21, C.frame, 2); p.line(18, 22, 31, 23, C.frame, 2); p.line(bbx, bby, 32, 27, C.frame, 2);
-  p.line(31, 22, 33, 28, C.frame, 2); p.line(33, 28, fx, ay, C.frame2, 2);
-  p.r(15, 19, 6, 2, '#202020'); // saddle
-  p.line(31, 21, 34, 20, '#303030', 1); p.line(34, 20, 36, 21, '#303030', 2); p.line(36, 21, 36, 24, '#303030', 1); p.line(36, 24, 34, 25, '#303030', 1);
-  p.disc(bbx, bby, 3, C.frame2); p.disc(bbx, bby, 2, C.rim);
-  // near leg + crank
-  p.line(bbx, bby, pNear[0], pNear[1], '#303030', 1);
-  var kn = ik(hipX, hipY, pNear[0], pNear[1], 11, 11);
-  p.line(hipX, hipY, kn[0], kn[1], C.shorts, 4); p.line(kn[0], kn[1], pNear[0], pNear[1] - 1, C.skin, 3);
-  p.r(kn[0] - 1, kn[1] + 2, 3, 1, C.skin2);
-  p.r(pNear[0] - 2, pNear[1] - 2, 5, 3, C.shoe);
-  // torso
-  p.line(hipX - 1, hipY, shX, shY, C.jersey, 6);
-  p.line(hipX + 1, hipY - 3, shX + 1, shY + 1, C.jersey2, 1);
-  p.line(hipX - 2, hipY + 1, shX - 2, shY + 2, C.accent, 1);
-  p.r(hipX - 3, hipY - 1, 5, 4, C.shorts);
-  // arm
-  if (done) {
-    p.line(shX, shY, shX + 3, shY - 7, C.jersey, 3); p.line(shX + 3, shY - 7, shX + 4, shY - 12, C.skin, 2);
-    p.line(shX - 1, shY, shX - 5, shY - 7, C.jersey, 3); p.line(shX - 5, shY - 7, shX - 6, shY - 12, C.skin, 2);
-  } else {
-    var elX = (shX + handX) / 2 + 1, elY = (shY + handY) / 2 + 2;
-    p.line(shX, shY, elX, elY, C.jersey, 3); p.line(elX, elY, handX, handY, C.skin, 2); p.r(handX - 1, handY - 1, 2, 2, C.glove || C.jersey2);
-  }
-  // head: face, ear, glasses, then an aero helmet with vents and a tail
-  p.disc(hdX, hdY + 1, 3, C.skin); p.r(hdX + 2, hdY + 1, 2, 3, C.skin); p.r(hdX + 3, hdY + 3, 1, 1, C.skin2);
-  p.r(hdX - 2, hdY + 1, 2, 2, C.skin2);
-  p.r(hdX + 1, hdY, 4, 2, '#101018'); p.r(hdX + 3, hdY, 1, 1, '#7fd8ff');
-  p.r(hdX - 1, hdY + 3, 2, 1, C.skin2);
-  p.ell(hdX - 1, hdY - 2, 4, 2, C.helmet); p.r(hdX - 6, hdY - 2, 3, 2, C.helmet); p.r(hdX - 7, hdY - 1, 2, 1, C.helmet2);
-  p.r(hdX + 3, hdY - 2, 2, 1, C.helmet); p.r(hdX - 5, hdY - 1, 9, 1, C.helmet2);
-  p.r(hdX - 3, hdY - 4, 2, 1, C.accent); p.r(hdX + 1, hdY - 4, 2, 1, C.accent); p.r(hdX - 1, hdY - 3, 1, 1, C.helmet2);
-  if (hard && Math.floor(t * 3) % 4 === 0) p.r(hdX - 4, hdY - 6, 1, 2, '#9fdfff');
-}
 /* Chicago's chaser: an original stocky coach in a red tracksuit and cap, on a heavy cruiser with a basket */
 function drawCoach(p, phase, yell, t) {
   var C = { tire: '#000000', rim: '#7c7c7c', frame: '#7c7c7c', frame2: '#545454', spoke: '#bcbcbc' };
@@ -782,6 +767,224 @@ function drawTrain(p, x) {
   }
 }
 
+/* ---------- the riders you can pick ---------- */
+var NES_PAL = ['#7c7c7c', '#0000fc', '#0000bc', '#4428bc', '#940084', '#a80020', '#a81000', '#881400', '#503000', '#007800', '#006800', '#005800', '#004058', '#000000',
+  '#bcbcbc', '#0078f8', '#0058f8', '#6844fc', '#d800cc', '#e40058', '#f83800', '#e45c10', '#ac7c00', '#00b800', '#00a800', '#00a844', '#008888',
+  '#f8f8f8', '#3cbcfc', '#6888fc', '#9878f8', '#f878f8', '#f85898', '#f87858', '#fca044', '#f8b800', '#b8f818', '#58d854', '#58f898', '#00e8d8', '#787878',
+  '#fcfcfc', '#a4e4fc', '#b8b8f8', '#d8b8f8', '#f8b8f8', '#f8a4c0', '#f0d0b0', '#fce0a8', '#f8d878', '#d8f878', '#b8f8b8', '#b8f8d8', '#00fcfc', '#545454'];
+function snapNes(c) {
+  if (typeof c !== 'string' || c[0] !== '#') return c;
+  var a = hx(c), best = c, bd = 1e9;
+  for (var i = 0; i < NES_PAL.length; i++) {
+    var b = hx(NES_PAL[i]), dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2], d = 3 * dr * dr + 4 * dg * dg + 2 * db * db;
+    if (d < bd) { bd = d; best = NES_PAL[i]; }
+  }
+  return best;
+}
+var RIDERS = [
+  { key: 'classic', name: 'Classic', about: 'Road bike in the kit that matches each look', theme: true, bike: 'road', head: 'aero' },
+  { key: 'tt', name: 'Time trialist', about: 'Skinsuit, teardrop helmet, disc wheel and aero bars', bike: 'tt', head: 'tt', pose: 'tt',
+    pal: { jersey: '#1f6feb', jersey2: '#ffffff', accent: '#ffd23f', shorts: '#1f6feb', skin: '#e0ac7e', skin2: '#b07a50', helmet: '#ffffff', helmet2: '#8a94aa', visor: '#ff9a2e', frame: '#1a1a1a', frame2: '#3a3a44', tire: '#000000', rim: '#4a4a54', disc: '#2a2a34', shoe: '#ffffff' } },
+  { key: 'mtb', name: 'Mountain biker', about: 'Baggy shorts, peaked helmet, knobby tyres and a backpack', bike: 'mtb', head: 'mtb', pose: 'upright', pack: true,
+    pal: { jersey: '#f28c28', jersey2: '#ffd8a0', accent: '#2a2a2a', shorts: '#4a6a3a', skin: '#8d5a3b', skin2: '#5e3a24', helmet: '#2a2a2a', helmet2: '#5a5a5a', frame: '#2f9f4f', frame2: '#1f6034', tire: '#1a1a1a', rim: '#6a6a6a', shoe: '#5a3a20', pack: '#c0392b', pack2: '#7a1a12' } },
+  { key: 'courier', name: 'City courier', about: 'Backwards cap, beard, messenger bag and a pink fixie', bike: 'fixie', head: 'capback', face: 'beard', bag: true,
+    pal: { jersey: '#2b2b2b', jersey2: '#5a5a5a', accent: '#e74c3c', shorts: '#2a4a7a', skin: '#f1c27d', skin2: '#c68642', cap: '#e74c3c', cap2: '#a03020', hair: '#5a3a1e', frame: '#ff4fa3', frame2: '#b83377', tire: '#101010', rim: '#ff4fa3', shoe: '#e8e8e8', bag: '#e0b84a', bag2: '#9a7a20', strap: '#101010' } },
+  { key: 'retro', name: 'Retro pro', about: 'Wool jersey with chest bands, cotton cap, moustache and a steel bike', bike: 'steel', head: 'casquette', face: 'moustache', stripes: true, socks: true,
+    pal: { jersey: '#c0392b', jersey2: '#ffffff', accent: '#1f3a8a', shorts: '#111111', skin: '#ffcc99', skin2: '#d9a066', cap: '#ffffff', cap2: '#1f3a8a', hair: '#3a2414', frame: '#2ab09a', frame2: '#178070', tire: '#202020', rim: '#d8d8d8', shoe: '#111111', sock: '#ffffff', bottle: '#e8e8e8' } },
+  { key: 'climber', name: 'Climber', about: 'Slim build, polka-dot jersey and a light white bike', bike: 'road', head: 'round', dots: true, slim: true,
+    pal: { jersey: '#ffffff', jersey2: '#e8e8e8', accent: '#e02020', shorts: '#1a1a1a', skin: '#f5d0b0', skin2: '#d09a78', helmet: '#e02020', helmet2: '#901010', frame: '#f4f4f4', frame2: '#bcbcbc', tire: '#101010', rim: '#e02020', shoe: '#ffffff' } },
+  { key: 'ponytail', name: 'Ponytail', about: 'Green kit, ponytail bouncing out of the helmet, purple bike', bike: 'road', head: 'round', hair: 'ponytail',
+    pal: { jersey: '#2ecc71', jersey2: '#b8f8c8', accent: '#ffffff', shorts: '#1a1a2a', skin: '#ffd5b8', skin2: '#e0a080', helmet: '#ffffff', helmet2: '#b0b0c0', hair: '#9a4a1a', frame: '#8e44ad', frame2: '#5e2d73', tire: '#101010', rim: '#dddddd', shoe: '#2ecc71' } },
+  { key: 'sprinter', name: 'Sprinter', about: 'Big legs and shoulders, rainbow-band jersey, black bike', bike: 'road', head: 'aero', build: 1, bands: true,
+    pal: { jersey: '#ffffff', jersey2: '#e0e0e0', accent: '#101010', shorts: '#101010', skin: '#6b4226', skin2: '#4a2c18', helmet: '#101010', helmet2: '#4a4a4a', frame: '#1a1a1a', frame2: '#3a3a3a', tire: '#000000', rim: '#f8c838', shoe: '#ffffff' } },
+  { key: 'robot', name: 'Robot', about: 'Chrome rider with a glowing visor and an orange frame', bike: 'road', head: 'robot',
+    pal: { jersey: '#c8d0dc', jersey2: '#ffffff', accent: '#ff3355', shorts: '#5a6270', skin: '#a0a8b4', skin2: '#6a7280', helmet: '#c8d0dc', helmet2: '#7a8290', eye: '#ff3355', frame: '#ff8c1a', frame2: '#b05e10', tire: '#1a1a1a', rim: '#c8d0dc', shoe: '#5a6270' } },
+  { key: 'hero', name: 'Caped hero', about: 'Mask, chest emblem and a cape that flaps harder on the intervals', bike: 'road', head: 'mask', cape: true, emblem: true,
+    pal: { jersey: '#2747c9', jersey2: '#6a86ff', accent: '#ffd23f', shorts: '#c0182a', skin: '#f0c49a', skin2: '#c8906a', helmet: '#2747c9', helmet2: '#1a2f8a', cape: '#d0182a', cape2: '#800c1a', frame: '#ffd23f', frame2: '#b8920a', tire: '#101010', rim: '#d8d8d8', shoe: '#c0182a' } }
+];
+function riderSpec(key) { for (var i = 0; i < RIDERS.length; i++) if (RIDERS[i].key === key) return RIDERS[i]; return RIDERS[0]; }
+var riderColCache = {};
+function riderColors(R, th) {
+  var k = th.key + ':' + R.key;
+  if (riderColCache[k]) return riderColCache[k];
+  var C = {}, base = th.rider, n;
+  for (n in base) C[n] = base[n];
+  if (!R.theme) for (n in R.pal) C[n] = th.mode === 'nes' ? snapNes(R.pal[n]) : R.pal[n];
+  var def = { visor: C.accent, cap: C.helmet, cap2: C.helmet2, hair: '#3a2414', bag: C.accent, bag2: C.shorts, strap: '#101010', pack: C.accent, pack2: C.shorts, sock: '#ffffff', cape: C.accent, cape2: C.shorts, eye: C.accent, disc: C.frame2, bottle: '#e8e8e8' };
+  for (n in def) if (C[n] === undefined) C[n] = th.mode === 'nes' ? snapNes(def[n]) : def[n];
+  riderColCache[k] = C; return C;
+}
+function bandAcross(p, hx0, hy0, x1, y1, u, half, col) {
+  var dx = x1 - hx0, dy = y1 - hy0, len = Math.sqrt(dx * dx + dy * dy) || 1, nx = -dy / len, ny = dx / len;
+  var cx = hx0 + dx * u, cy = hy0 + dy * u;
+  p.line(cx - nx * half, cy - ny * half, cx + nx * half, cy + ny * half, col, 1);
+}
+/* the player, facing right. phase = crank angle; hard = on the drops; done = coasting, arms up; R = which rider */
+function drawRider(p, C, phase, hard, done, t, R) {
+  R = R || RIDERS[0];
+  var rx = 12, fx = 35, ay = 35, bbx = 22, bby = 36, cr = 4, big = R.build ? 1 : 0, torsoW = R.slim ? 5 : 6 + big;
+  var bob = hard ? Math.round(Math.sin(phase * 2) * 0.6) : 0;
+  var hipX = 19, hipY = 20 + bob, shX, shY, hdX, hdY, handX, handY;
+  if (R.pose === 'tt') { shX = 31; shY = 17 + bob; hdX = 35; hdY = 13 + bob; handX = 40; handY = 20; }
+  else if (R.pose === 'upright') { shX = hard ? 29 : 27; shY = (hard ? 13 : 11) + bob; hdX = hard ? 32 : 30; hdY = (hard ? 8 : 6) + bob; handX = 34; handY = 18; }
+  else { shX = hard ? 30 : 28; shY = (hard ? 16 : 13) + bob; hdX = hard ? 34 : 32; hdY = (hard ? 12 : 9) + bob; handX = hard ? 36 : 35; handY = hard ? 25 : 22; }
+  if (done) { shX = 26; shY = 11; hdX = 29; hdY = 6; }
+  var pNear = [bbx + Math.cos(phase) * cr, bby + Math.sin(phase) * cr], pFar = [bbx - Math.cos(phase) * cr, bby - Math.sin(phase) * cr];
+  // cape, behind everything
+  if (R.cape) {
+    var reach = done ? 9 : hard ? 18 : 13, spd = hard ? 16 : 8;
+    for (var ck = 0; ck < 5; ck++) {
+      var wv = Math.sin(t * spd - ck * 0.8) * (hard ? 2.2 : 1.4);
+      p.line(shX - 1, shY + ck, shX - reach - ck, shY + 2 + ck * 1.3 + wv + (done ? 6 : 0), ck < 4 ? C.cape : C.cape2, 2);
+    }
+  }
+  // far leg
+  var kf = ik(hipX, hipY, pFar[0], pFar[1], 11, 11);
+  p.line(hipX, hipY, kf[0], kf[1], C.shorts2 || C.shorts, 3 + big); p.line(kf[0], kf[1], pFar[0], pFar[1] - 1, C.skin2, 2 + big);
+  if (R.socks) p.line(kf[0] + (pFar[0] - kf[0]) * 0.6, kf[1] + (pFar[1] - kf[1]) * 0.6, pFar[0], pFar[1] - 1, C.sock, 2);
+  p.r(pFar[0] - 1, pFar[1] - 1, 3, 2, C.shoe2 || C.frame2);
+  // bike
+  drawBike(p, C, R.bike, phase, rx, fx, ay, bbx, bby);
+  // near leg + crank
+  p.line(bbx, bby, pNear[0], pNear[1], '#303030', 1);
+  var kn = ik(hipX, hipY, pNear[0], pNear[1], 11, 11);
+  p.line(hipX, hipY, kn[0], kn[1], C.shorts, 4 + big); p.line(kn[0], kn[1], pNear[0], pNear[1] - 1, C.skin, 3 + big);
+  if (R.pose === 'upright' && !done) p.line(hipX, hipY + 1, kn[0] - 1, kn[1] + 1, C.shorts, 5); // baggy shorts
+  p.r(kn[0] - 1, kn[1] + 2, 3, 1, C.skin2);
+  if (R.socks) p.line(kn[0] + (pNear[0] - kn[0]) * 0.55, kn[1] + (pNear[1] - kn[1]) * 0.55, pNear[0], pNear[1] - 1, C.sock, 3);
+  p.r(pNear[0] - 2, pNear[1] - 2, 5, 3, C.shoe);
+  // torso and what is printed on it
+  p.line(hipX - 1, hipY, shX, shY, C.jersey, torsoW);
+  p.line(hipX + 1, hipY - 3, shX + 1, shY + 1, C.jersey2, 1);
+  p.line(hipX - 2, hipY + 1, shX - 2, shY + 2, C.accent, 1);
+  if (R.stripes) { bandAcross(p, hipX, hipY, shX, shY, 0.55, 3, C.jersey2); bandAcross(p, hipX, hipY, shX, shY, 0.72, 3, C.jersey2); }
+  if (R.bands) { var bc = ['#1f5fd8', '#e02020', '#101010', '#f8d020', '#20a040']; for (var bi = 0; bi < 5; bi++) bandAcross(p, hipX, hipY, shX, shY, 0.5 + bi * 0.07, 3, bc[bi]); }
+  if (R.dots) { var du = [[0.25, -1], [0.45, 1.5], [0.6, -1.5], [0.8, 1]]; for (var di = 0; di < du.length; di++) { var ddx = shX - hipX, ddy = shY - hipY; p.r(hipX + ddx * du[di][0] + du[di][1], hipY + ddy * du[di][0] + du[di][1] * 0.5, 2, 2, C.accent); } }
+  if (R.emblem) { var ex0 = hipX + (shX - hipX) * 0.7, ey0 = hipY + (shY - hipY) * 0.7; p.r(ex0, ey0, 3, 3, C.accent); p.r(ex0 + 1, ey0 + 1, 1, 1, C.jersey); }
+  p.r(hipX - 3, hipY - 1, 5, 4, C.shorts);
+  var tdx = shX - hipX, tdy = shY - hipY, tl = Math.sqrt(tdx * tdx + tdy * tdy) || 1, bnx = tdy / tl, bny = -tdx / tl;
+  if (R.pack) { var pcx = hipX + tdx * 0.55 + bnx * 4, pcy = hipY + tdy * 0.55 + bny * 4; p.r(pcx - 3, pcy - 4, 6, 8, C.pack); p.r(pcx - 3, pcy - 4, 6, 1, C.pack2); p.r(pcx - 2, pcy + 1, 4, 2, C.pack2); }
+  if (R.bag) { p.line(shX - 1, shY + 1, hipX + 3, hipY + 1, C.strap, 1); var bgx = hipX - 6 + bnx * 2, bgy = hipY - 4 + bny * 2; p.r(bgx, bgy, 7, 6, C.bag); p.r(bgx, bgy, 7, 2, C.bag2); p.r(bgx + 3, bgy + 2, 1, 1, '#101010'); }
+  // arms
+  var armW = 3 + big;
+  if (done) {
+    p.line(shX, shY, shX + 3, shY - 7, C.jersey, armW); p.line(shX + 3, shY - 7, shX + 4, shY - 12, C.skin, 2);
+    p.line(shX - 1, shY, shX - 5, shY - 7, C.jersey, armW); p.line(shX - 5, shY - 7, shX - 6, shY - 12, C.skin, 2);
+  } else if (R.pose === 'tt') {
+    p.line(shX, shY, 33, 21, C.jersey, armW); p.line(33, 21, handX, handY, C.jersey, 2); p.r(handX - 1, handY - 1, 2, 2, C.skin);
+  } else {
+    var elX = (shX + handX) / 2 + 1, elY = (shY + handY) / 2 + 2;
+    p.line(shX, shY, elX, elY, C.jersey, armW); p.line(elX, elY, handX, handY, C.skin, 2); p.r(handX - 1, handY - 1, 2, 2, C.glove || C.jersey2);
+  }
+  drawHead(p, C, R, hdX, hdY, hard, t);
+}
+function drawBike(p, C, kind, phase, rx, fx, ay, bbx, bby) {
+  var wa = phase * 1.6, k;
+  if (kind === 'tt') {
+    p.disc(rx, ay, 7, C.tire); p.disc(rx, ay, 5, C.disc); p.r(rx - 3, ay - 3, 2, 1, C.rim); p.r(rx - 1, ay - 1, 2, 2, C.frame2);
+    p.ring(fx, ay, 7, C.tire); p.ring(fx, ay, 6, C.tire); p.ring(fx, ay, 5, C.rim); p.ring(fx, ay, 4, C.rim);
+    for (k = 0; k < 3; k++) { var a0 = wa + k * 2.094; p.line(fx, ay, fx + Math.cos(a0) * 3, ay + Math.sin(a0) * 3, C.rim); }
+  } else if (kind === 'mtb') {
+    wheel(p, rx, ay, 7, wa, C); wheel(p, fx, ay, 7, wa, C);
+    for (k = 0; k < 10; k++) { var a1 = wa * 0.5 + k * 0.628; p.r(rx + Math.cos(a1) * 7.6, ay + Math.sin(a1) * 7.6, 1, 1, C.tire); p.r(fx + Math.cos(a1) * 7.6, ay + Math.sin(a1) * 7.6, 1, 1, C.tire); }
+  } else if (kind === 'fixie') {
+    wheel(p, rx, ay, 7, wa, C); wheel(p, fx, ay, 7, wa, C); p.ring(rx, ay, 4, C.rim); p.ring(fx, ay, 4, C.rim);
+  } else { wheel(p, rx, ay, 7, wa, C); wheel(p, fx, ay, 7, wa, C); }
+  var th = kind === 'steel' ? 1 : 2;
+  p.line(rx, ay, bbx, bby, C.frame2, th); p.line(rx, ay, 19, 22, C.frame2, 1);
+  if (kind === 'mtb') {
+    p.line(bbx, bby, 18, 21, C.frame, 2); p.line(18, 24, 31, 20, C.frame, 2); p.line(bbx, bby, 32, 25, C.frame, 3);
+    p.line(31, 20, 32, 25, C.frame, 2); p.line(32, 25, fx, ay, '#5a5a5a', 3); p.line(32, 25, fx, ay, '#8a8a8a', 1);
+    p.r(15, 19, 6, 2, '#202020');
+    p.line(31, 20, 33, 17, '#303030', 1); p.r(32, 16, 4, 2, '#303030');
+  } else {
+    p.line(bbx, bby, 18, 21, C.frame, th); p.line(18, 22, 31, 23, C.frame, th); p.line(bbx, bby, 32, 27, C.frame, th);
+    p.line(31, 22, 33, 28, C.frame, th); p.line(33, 28, fx, ay, C.frame2, th);
+    p.r(15, 19, 6, 2, '#202020');
+    if (kind === 'tt') { p.line(31, 21, 35, 21, '#303030', 1); p.line(33, 20, 41, 19, '#303030', 1); p.r(32, 20, 3, 1, '#505050'); }
+    else if (kind === 'fixie') { p.line(31, 21, 35, 20, '#303030', 1); p.line(35, 20, 37, 18, '#303030', 1); }
+    else { p.line(31, 21, 34, 20, '#303030', 1); p.line(34, 20, 36, 21, '#303030', 2); p.line(36, 21, 36, 24, '#303030', 1); p.line(36, 24, 34, 25, '#303030', 1); }
+    if (kind === 'steel') { p.r(25, 29, 2, 4, C.bottle); p.r(25, 28, 2, 1, '#505050'); }
+  }
+  p.disc(bbx, bby, 3, C.frame2); p.disc(bbx, bby, 2, C.rim);
+}
+function drawHead(p, C, R, hdX, hdY, hard, t) {
+  var h = R.head || 'aero';
+  if (h === 'robot') {
+    p.r(hdX - 3, hdY - 3, 7, 7, C.helmet); p.r(hdX - 3, hdY - 3, 7, 1, C.jersey2); p.r(hdX - 3, hdY + 3, 7, 1, C.helmet2);
+    p.r(hdX, hdY - 1, 5, 3, '#14141c'); var ep = Math.floor(t * 4) % 3; p.r(hdX + 1 + ep, hdY, 2, 1, C.eye);
+    p.r(hdX - 1, hdY - 6, 1, 3, C.helmet2); p.r(hdX - 2, hdY - 7, 3, 1, Math.floor(t * 2) % 2 ? C.eye : C.helmet2);
+    p.r(hdX - 1, hdY + 4, 3, 2, C.skin2);
+    return;
+  }
+  // face, ear and neck
+  p.disc(hdX, hdY + 1, 3, C.skin); p.r(hdX + 2, hdY + 1, 2, 3, C.skin); p.r(hdX + 3, hdY + 3, 1, 1, C.skin2);
+  p.r(hdX - 2, hdY + 1, 2, 2, C.skin2); p.r(hdX - 1, hdY + 3, 2, 1, C.skin2);
+  if (R.face === 'beard') { p.r(hdX, hdY + 3, 4, 2, C.hair); p.r(hdX - 1, hdY + 2, 2, 2, C.hair); }
+  if (R.face === 'moustache') p.r(hdX + 2, hdY + 2, 3, 1, C.hair);
+  if (R.hair === 'ponytail') { var w = Math.round(Math.sin(t * (hard ? 14 : 8))); p.line(hdX - 4, hdY, hdX - 7, hdY + 3 + w, C.hair, 2); p.line(hdX - 7, hdY + 3 + w, hdX - 9, hdY + 6 + w, C.hair, 1); p.r(hdX - 4, hdY - 1, 2, 2, C.accent); }
+  if (h === 'capback' || h === 'casquette') {
+    p.r(hdX + 2, hdY + 1, 1, 1, '#101018');
+    p.ell(hdX - 1, hdY - 1, 4, 2, C.cap); p.r(hdX - 5, hdY, 9, 1, C.cap);
+    if (h === 'capback') { p.r(hdX - 8, hdY, 4, 1, C.cap2); p.r(hdX - 1, hdY - 3, 2, 1, C.cap2); }
+    else { p.r(hdX - 4, hdY - 1, 8, 1, C.cap2); p.r(hdX + 3, hdY - 2, 3, 1, C.cap); p.r(hdX + 3, hdY - 1, 3, 1, C.cap2); }
+    return;
+  }
+  // glasses or mask
+  if (h === 'mask') { p.r(hdX - 1, hdY, 6, 2, '#101018'); p.r(hdX + 2, hdY, 1, 1, '#ffffff'); }
+  else if (h !== 'tt') { p.r(hdX + 1, hdY, 4, 2, '#101018'); p.r(hdX + 3, hdY, 1, 1, '#7fd8ff'); }
+  if (h === 'tt') {
+    p.ell(hdX - 2, hdY - 2, 5, 3, C.helmet); p.line(hdX - 5, hdY - 3, hdX - 11, hdY + 1, C.helmet, 2); p.line(hdX - 5, hdY - 1, hdX - 10, hdY + 2, C.helmet2, 1);
+    p.r(hdX - 3, hdY - 4, 4, 1, C.accent); p.r(hdX, hdY - 1, 6, 3, C.visor); p.r(hdX + 1, hdY - 1, 4, 1, '#ffffff');
+  } else if (h === 'aero') {
+    p.ell(hdX - 1, hdY - 2, 4, 2, C.helmet); p.r(hdX - 6, hdY - 2, 3, 2, C.helmet); p.r(hdX - 7, hdY - 1, 2, 1, C.helmet2);
+    p.r(hdX + 3, hdY - 2, 2, 1, C.helmet); p.r(hdX - 5, hdY - 1, 9, 1, C.helmet2);
+    p.r(hdX - 3, hdY - 4, 2, 1, C.accent); p.r(hdX + 1, hdY - 4, 2, 1, C.accent); p.r(hdX - 1, hdY - 3, 1, 1, C.helmet2);
+  } else {
+    // round helmet; the mountain one has a peak
+    p.ell(hdX - 1, hdY - 2, 4, 3, C.helmet); p.r(hdX - 5, hdY - 1, 9, 1, C.helmet2);
+    p.r(hdX - 3, hdY - 4, 1, 1, C.helmet2); p.r(hdX, hdY - 5, 1, 1, C.helmet2); p.r(hdX - 2, hdY - 4, 1, 1, '#ffffff');
+    if (h === 'mtb') { p.r(hdX + 2, hdY - 2, 5, 1, C.helmet2); p.r(hdX + 3, hdY - 3, 3, 1, C.helmet); }
+  }
+  if (hard && Math.floor(t * 3) % 4 === 0) p.r(hdX - 4, hdY - 6, 1, 2, '#9fdfff');
+}
+
+/* ---------- the near layer, in front of the rider ---------- */
+var FG = { chicago: ['tuft', 'bollard', 'tuft', 'hydrant'], storm: ['tuft', 'fern', 'tuft', 'stone'], neon: ['pylon', 'tuft', 'pylon'] };
+function drawForeground(p, th, blocks, riderWorld, riderX, scroll, t, maxTZ, destX, done) {
+  var kinds = FG[th.key] || FG.chicago, fs = scroll * 1.7, slot = 46;
+  var first = Math.floor((fs - 30) / slot), last = first + Math.ceil(W / slot) + 2;
+  for (var i = first; i <= last; i++) {
+    var tall = !done && hsh(i * 5.3 + 1) > 0.93 && hsh((i - 1) * 5.3 + 1) <= 0.93 && hsh((i - 2) * 5.3 + 1) <= 0.93, x = Math.round(i * slot + hsh(i * 2.1) * 20 - fs);
+    if (!tall && hsh(i * 3.7) > 0.55) continue;
+    if (x < -20 || x > W + 20) continue;
+    var sc = sceneAt(blocks, riderWorld + x - riderX, maxTZ), S = sc.f > 0.5 && sc.b ? sc.b : sc.a, Gd = S.ground;
+    var dark = th.glow ? hx('#05010f') : mix(Gd.edge, [0, 0, 0], 0.5), mid = th.glow ? hx('#140828') : mix(Gd.bandC || Gd.c, [0, 0, 0], 0.35), hi = th.glow ? Gd.edge : (Gd.band2 || Gd.hi || Gd.c);
+    var by = STRIP;
+    if (tall) {
+      // a post right by the camera, gone in a blink
+      p.r(x, 0, 5, by, dark); p.r(x + 1, 0, 1, by, mid); if (th.glow) { p.r(x + 4, 0, 1, by, hi); p.r(x - 1, 20, 7, 3, hi); }
+      else { p.r(x - 1, by - 6, 7, 6, dark); p.r(x - 1, 18, 7, 2, mid); }
+      continue;
+    }
+    var kind = kinds[Math.floor(hsh(i * 9.1) * kinds.length)];
+    if (kind === 'tuft') {
+      for (var b = 0; b < 6; b++) { var bh = 6 + Math.floor(hsh(i * 13 + b) * 7), sway = Math.round(Math.sin(t * 3 + b + i) * 1); p.line(x + b * 2, by, x + b * 2 + sway + (b < 3 ? -1 : 1), by - bh, b % 2 ? dark : mid, 2); }
+      if (th.glow) p.r(x + 4, by - 10, 2, 1, hi); else p.r(x + 5, by - 9, 1, 2, hi);
+    } else if (kind === 'bollard') {
+      p.r(x, by - 14, 6, 14, dark); p.r(x + 1, by - 14, 1, 14, mid); p.r(x - 1, by - 15, 8, 2, hi); p.r(x, by - 9, 6, 1, hi);
+    } else if (kind === 'hydrant') {
+      p.r(x + 1, by - 12, 6, 12, dark); p.r(x, by - 9, 8, 3, dark); p.r(x + 2, by - 14, 4, 2, mid); p.r(x + 2, by - 11, 1, 9, mid);
+    } else if (kind === 'fern') {
+      for (var f = 0; f < 5; f++) { var a = -2.6 + f * 0.55, len = 9 + (f % 2) * 3; p.line(x + 6, by, x + 6 + Math.cos(a) * len, by + Math.sin(a) * len + Math.sin(t * 2 + f) * 0.6, f % 2 ? mid : dark, 2); }
+    } else if (kind === 'stone') {
+      p.ell(x + 6, by - 3, 7, 4, dark); p.ell(x + 5, by - 4, 5, 2, mid); p.r(x + 3, by - 6, 2, 1, hi);
+    } else if (kind === 'pylon') {
+      p.r(x + 1, by - 16, 3, 16, dark); p.r(x, by - 18, 5, 3, hi); p.r(x + 4, by - 15, 1, 15, hi); p.r(x - 2, by - 2, 9, 2, dark);
+    }
+  }
+}
+
 /* ---------- the game ---------- */
 var KIND_COL = { warm: '#22c55e', hard: '#ef4444', easy: '#38bdf8', cool: '#a78bfa' };
 function Game(ctx, themeKey, opts) {
@@ -793,8 +996,11 @@ function Game(ctx, themeKey, opts) {
   this.rider = new Sprite(48, 46); this.coach = new Sprite(54, 54);
   this.pxPerSec = opts.pxPerSec || 24; this.maxTZ = opts.maxTZ || 3 * W; this.strip = opts.strip !== false;
   this.phase = 0; this.coachPhase = 0; this.lastAnim = null;
+  this.scroll = 0; this.cam = 0; this.lastT = null; this.worldRate = 0;
+  this.riderKey = opts.rider || 'classic';
   this.setTheme(themeKey);
 }
+Game.prototype.setRider = function (key) { this.riderKey = key; };
 Game.prototype.setTheme = function (key) {
   this.theme = THEMES.filter(function (t) { return t.key === key; })[0] || THEMES[0];
   if (this.steps) this.setSession(this.steps);
@@ -825,7 +1031,22 @@ Game.prototype.draw = function (state) {
   for (var bi = 0; bi < this.blocks.length; bi++) if (riderWorld < this.blocks[bi].end) { kind = this.blocks[bi].kind; break; }
   var hard = kind === 'hard' && !done;
 
-  drawBackground(this.buf, th, this.blocks, riderWorld, riderX, t, this.maxTZ);
+  // the camera runs at its own pace, so the layers slide past at a speed you can feel,
+  // faster on the hard parts, and stops when the session is paused or done
+  if (this.lastT !== null && dt > 0) {
+    var rate = Math.max(0, riderWorld - this.lastT) / dt;
+    if (rate > 0) this.worldRate = this.worldRate ? this.worldRate + (rate - this.worldRate) * Math.min(1, dt * 2) : rate;
+  }
+  var moving = this.lastT !== null && riderWorld > this.lastT;
+  this.lastT = riderWorld;
+  var cadIn = state.cadence || (hard ? 95 : 82);
+  var target = done ? 0 : (moving || dt === 0 ? cadIn * 0.7 * (hard ? 1.35 : 1) : 0);
+  this.cam += (target - this.cam) * Math.min(1, dt * 1.5);
+  if (this.lastAnim !== null && this.cam > 0 && this.cam < 0.5 && target === 0) this.cam = 0;
+  this.scroll += this.cam * dt;
+  var scroll = this.scroll;
+
+  drawBackground(this.buf, th, this.blocks, riderWorld, riderX, t, this.maxTZ, scroll);
   if (here.a.rainbow || (here.b && here.b.rainbow)) this.rainbow(here);
   ctx.putImageData(this.img, 0, 0);
 
@@ -833,9 +1054,9 @@ Game.prototype.draw = function (state) {
   var gridA = here.a.grid, gridB = here.b ? here.b.grid : null;
   if (gridA || gridB) {
     var gc = cs(th.picker.at(gridA || gridB, gridB || gridA, here.f, 0, 0));
-    var ph = (riderWorld * 0.06) % 1;
+    var ph = (scroll * 0.03) % 1;
     for (var k = 0; k < 8; k++) { var gy = G + 2 + Math.round(0.42 * (k + ph) * (k + ph)); if (gy < STRIP) p.r(0, gy, W, 1, gc); }
-    var off = riderWorld % 24;
+    var off = (scroll * 0.8) % 24;
     ctx.save(); ctx.beginPath(); ctx.rect(0, G + 1, W, STRIP - G - 1); ctx.clip();
     for (var v = -12; v <= 12; v++) { var x0 = 128 + (v * 32 - off * 1.33) * 0.55, x1 = 128 + (v * 32 - off * 1.33) * 2.2; p.line(x0, G + 1, x1, STRIP + 4, gc); }
     ctx.restore();
@@ -843,22 +1064,26 @@ Game.prototype.draw = function (state) {
   // L train passing overhead
   if (main.train) drawTrain(p, W + 30 - ((t * 110) % 640));
 
-  // props, chosen per slot from whichever scene the slot is in
-  var slot = 26, first = Math.floor((riderWorld - riderX - 40) / slot), last = first + Math.ceil(W / slot) + 4;
+  // how far ahead the finish is on screen: seconds left at the current pace, times the camera speed
+  var wr = this.worldRate || this.pxPerSec, destX = riderX + (this.worldEnd - riderWorld) / wr * Math.max(this.cam, 1);
+  if (done) destX = this.destX === undefined ? riderX : this.destX - this.cam * dt;
+  this.destX = destX;
+  // props on the far edge of the road slide at the far edge's speed; each takes its scene from where it stands
+  var pScroll = scroll * rowSpeed(G), slot = 26, first = Math.floor((pScroll - 40) / slot), last = first + Math.ceil(W / slot) + 4;
   for (var i = first; i <= last; i++) {
     if (hsh(i + 3) > 0.7) continue;
-    var dwx = i * slot + Math.floor(hsh(i) * 12);
-    if (dwx > this.worldEnd - 70 || dwx < 0) continue;
+    var sx = Math.round(i * slot + Math.floor(hsh(i) * 12) - pScroll);
+    if (sx < -40 || sx > W + 40 || sx > destX - 40) continue;
+    var dwx = riderWorld + sx - riderX;
+    if (dwx < 0) continue;
     var sc = sceneAt(this.blocks, dwx, this.maxTZ), S = (sc.b && hsh(i * 1.7) < sc.f) ? sc.b : sc.a;
     if (!S.decor || !S.decor.length) continue;
     var type = S.decor[Math.floor(hsh(i + 7) * S.decor.length)];
-    var sx = Math.round(dwx - riderWorld + riderX);
-    if (sx < -40 || sx > W + 40) continue;
     if (ANIM[type]) { if (type === 'wheel' && i % 5) continue; ANIM[type](p, sx, t, S.dp); continue; }
     var spr = decorSprite(type, S.dp, th.key + S.name, th.mode === 'nes' ? '#000000' : (th.glow ? null : cs(th.outline)), false);
     spr.blit(ctx, sx - spr.w / 2, G + 1 - spr.h + 1);
   }
-  drawDest(p, th.dest, this.worldEnd - riderWorld + riderX, t, done);
+  drawDest(p, th.dest, Math.round(destX), t, done);
 
   // chaser
   var gap = state.gap === undefined ? 1 : state.gap;
@@ -877,9 +1102,12 @@ Game.prototype.draw = function (state) {
   // rider
   var cad = done ? 0 : (state.cadence || (hard ? 95 : 82));
   this.phase += dt * cad / 60 * Math.PI * 2;
-  this.rider.clear(); drawRider(this.rider.p, th.rider, this.phase, hard, done, t);
+  var R = riderSpec(this.riderKey), RC = riderColors(R, th);
+  this.rider.clear(); drawRider(this.rider.p, RC, this.phase, hard, done, t, R);
   this.rider.outline(th.outline, th.glow);
   this.rider.blit(ctx, riderX - 24, G + 12 - 46);
+  // the near layer: things right by the camera rush past in front of the rider
+  drawForeground(p, th, this.blocks, riderWorld, riderX, scroll, t, this.maxTZ, destX, done);
   if (hard && state.under) { for (var sl = 0; sl < 4; sl++) p.r(riderX - 34 - ((t * 60 + sl * 9) % 20), G - 10 - sl * 6, 6, 1, 'rgba(255,255,255,0.6)'); }
 
   // weather
@@ -920,8 +1148,23 @@ Game.prototype.drawStrip = function (ts) {
   p.r(4 + Math.round(ts / sess * 236), STRIP, 1, 6, '#ffffff');
 };
 
+/* a single rider on a strip of ground, for a picker */
+function riderCard(ctx, riderKey, themeKey, state) {
+  var th = THEMES.filter(function (x) { return x.key === themeKey; })[0] || THEMES[0];
+  var R = riderSpec(riderKey), C = riderColors(R, th), w = ctx.canvas.width, h = ctx.canvas.height, p = new P(ctx);
+  var S = th.scenes.warm[0], sky = S.sky;
+  ctx.clearRect(0, 0, w, h);
+  for (var y = 0; y < h - 8; y++) p.r(0, y, w, 1, sky[Math.min(sky.length - 1, Math.floor(y / (h - 8) * sky.length))]);
+  var Gd = S.ground, off = Math.floor((state.scroll || 0));
+  for (var gy = h - 8; gy < h; gy++) for (var x = 0; x < w; x++) { var c = groundAt(Gd, x + off * rowSpeed(G + gy - (h - 8)), G + gy - (h - 8), x, state.t || 0); if (c) p.r(x, gy, 1, 1, c); }
+  if (!riderCard.spr) riderCard.spr = new Sprite(48, 46);
+  var spr = riderCard.spr; spr.clear(); drawRider(spr.p, C, state.phase || 0, !!state.hard, false, state.t || 0, R); spr.outline(th.outline, th.glow);
+  spr.blit(ctx, Math.round(w / 2 - 24), h - 8 + 12 - 46);
+}
+
 root.BikeGame = {
-  W: W, H: H, THEMES: THEMES,
+  W: W, H: H, THEMES: THEMES, RIDERS: RIDERS.map(function (r) { return { key: r.key, name: r.name, about: r.about }; }),
+  riderCard: riderCard,
   create: function (ctx, themeKey, opts) { return new Game(ctx, themeKey, opts); },
   setCanvasFactory: function (f) { makeCanvas = f; }
 };
