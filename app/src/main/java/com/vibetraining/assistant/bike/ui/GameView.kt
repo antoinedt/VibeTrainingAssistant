@@ -2,6 +2,10 @@ package com.vibetraining.assistant.bike.ui
 
 import android.annotation.SuppressLint
 import android.graphics.Color
+import android.util.Log
+import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
@@ -45,7 +49,16 @@ fun GameView(
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
+                // An AndroidView defaults to WRAP_CONTENT, and a WebView sized that way lays its page out
+                // with no height, so the game canvas came out 0 px tall: a black box on the phone.
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 settings.javaScriptEnabled = true
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                        Log.d("VibeGame", "${m.messageLevel()} ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+                        return true
+                    }
+                }
                 setBackgroundColor(Color.BLACK)
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
