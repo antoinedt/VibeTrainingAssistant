@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -56,7 +55,6 @@ import com.vibetraining.assistant.gym.data.CompletedSession
 import com.vibetraining.assistant.gym.data.GymFormatters
 import com.vibetraining.assistant.gym.data.SessionTemplate
 import com.vibetraining.assistant.gym.ui.screens.ActiveWorkoutScreen
-import com.vibetraining.assistant.gym.ui.screens.CalendarScreen
 import com.vibetraining.assistant.gym.ui.screens.ExercisesScreen
 import com.vibetraining.assistant.gym.ui.screens.SessionEditorScreen
 import com.vibetraining.assistant.gym.ui.screens.SessionsScreen
@@ -78,18 +76,15 @@ import com.vibetraining.assistant.gym.ui.theme.TextSecondary
 private enum class MainTab(val label: String, val icon: ImageVector) {
     SESSIONS("Sessions", Icons.Rounded.PlayCircle),
     EXERCISES("Exercises", Icons.Rounded.FitnessCenter),
-    CALENDAR("Calendar", Icons.Rounded.CalendarMonth),
     SETTINGS("Settings", Icons.Rounded.Settings)
 }
 
 @Composable
-fun IronPulseApp(viewModel: GymViewModel) {
+fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
     val templates by viewModel.templates.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val completedSessions by viewModel.completedSessions.collectAsState()
     val saveFolder by viewModel.saveFolder.collectAsState()
-    val selectedDate by viewModel.selectedDate.collectAsState()
-    val displayedMonth by viewModel.displayedMonth.collectAsState()
     val activeWorkout by viewModel.activeWorkout.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
 
@@ -175,7 +170,7 @@ fun IronPulseApp(viewModel: GymViewModel) {
                     onExportJsonAs = triggerExportSession,
                     onCloseToCalendar = {
                         viewModel.discardOrCloseActiveWorkout()
-                        currentTab = MainTab.CALENDAR
+                        onOpenCalendar()
                     },
                     onCloseDone = {
                         viewModel.discardOrCloseActiveWorkout()
@@ -289,23 +284,6 @@ fun IronPulseApp(viewModel: GymViewModel) {
                                     onToggleOnlyMyEquipment = { viewModel.setOnlyShowMyEquipment(it) },
                                     onOpenSettings = { currentTab = MainTab.SETTINGS },
                                     lastWeightProvider = { exId -> viewModel.lastLoggedWeightForExercise(exId) }
-                                )
-
-                                MainTab.CALENDAR -> CalendarScreen(
-                                    displayedMonth = displayedMonth,
-                                    selectedDate = selectedDate,
-                                    completedSessions = completedSessions,
-                                    saveFolder = saveFolder,
-                                    onSelectDate = { viewModel.selectDate(it) },
-                                    onChangeMonth = { viewModel.changeMonth(it) },
-                                    onJumpToToday = { viewModel.jumpToToday() },
-                                    onSelectSaveFolder = { folderPickerLauncher.launch(null) },
-                                    onReloadFromFolder = { viewModel.reloadFromFolder() },
-                                    onImportJson = {
-                                        importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                                    },
-                                    onExportSessionJson = triggerExportSession,
-                                    onDeleteSession = { viewModel.deleteCompletedSession(it) }
                                 )
 
                                 MainTab.SETTINGS -> SettingsScreen(

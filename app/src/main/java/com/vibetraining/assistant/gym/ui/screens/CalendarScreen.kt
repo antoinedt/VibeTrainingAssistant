@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -505,6 +506,123 @@ fun CalendarScreen(
         )
     }
 }
+
+/**
+ * The gym's own detail view for one finished session (details, JSON preview, delete),
+ * opened from the app-wide Calendar. Calls [onDismiss] once every dialog is closed.
+ */
+@Composable
+fun GymSessionViewer(
+    session: CompletedSession,
+    onDismiss: () -> Unit,
+    onExportSessionJson: (CompletedSession) -> Unit,
+    onDeleteSession: (CompletedSession) -> Unit
+) {
+    var viewingSession by remember(session.id) { mutableStateOf<CompletedSession?>(session) }
+    var inspectingJsonSession by remember(session.id) { mutableStateOf<CompletedSession?>(null) }
+    var deletingSession by remember(session.id) { mutableStateOf<CompletedSession?>(null) }
+    LaunchedEffect(viewingSession, inspectingJsonSession, deletingSession) {
+        if (viewingSession == null && inspectingJsonSession == null && deletingSession == null) onDismiss()
+    }
+
+    // Full Completed Training Detail Modal
+    viewingSession?.let { session ->
+        CompletedTrainingDetailDialog(
+            session = session,
+            onDismiss = { viewingSession = null },
+            onViewJson = {
+                viewingSession = null
+                inspectingJsonSession = session
+            },
+            onExportJson = { onExportSessionJson(session) },
+            onDelete = {
+                viewingSession = null
+                deletingSession = session
+            }
+        )
+    }
+
+    inspectingJsonSession?.let { session ->
+        val jsonContent = remember(session) { GymJson.encodeSession(session) }
+        AlertDialog(
+            onDismissRequest = { inspectingJsonSession = null },
+            containerColor = SlateSurface,
+            title = {
+                Column {
+                    Text("Training JSON Preview", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = session.savedFileName ?: GymFormatters.suggestedJsonFileName(session),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CyanAccent
+                    )
+                }
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp)
+                        .background(ObsidianBg, RoundedCornerShape(10.dp))
+                        .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
+                        .padding(10.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = jsonContent,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = TextPrimary
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        inspectingJsonSession = null
+                        onExportSessionJson(session)
+                    }
+                ) {
+                    Text("Save Copy As...", color = CoralPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { inspectingJsonSession = null }) {
+                    Text("Close", color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    deletingSession?.let { session ->
+        AlertDialog(
+            onDismissRequest = { deletingSession = null },
+            containerColor = SlateSurface,
+            title = { Text("Delete Completed Training?") },
+            text = {
+                Text(
+                    "Permanently delete \"${session.sessionName}\" (${session.date}) and remove its JSON file (${session.savedFileName ?: "workout.json"}) from your storage folder?"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteSession(session)
+                        deletingSession = null
+                    }
+                ) {
+                    Text("Delete", color = RoseDanger, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingSession = null }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
+    }
+}
+
 
 @Composable
 private fun CompletedTrainingDetailDialog(

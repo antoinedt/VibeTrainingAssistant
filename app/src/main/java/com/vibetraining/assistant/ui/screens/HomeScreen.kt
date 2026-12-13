@@ -1,5 +1,7 @@
 package com.vibetraining.assistant.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -17,6 +19,7 @@ import com.vibetraining.assistant.data.PreferencesManager
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    onCalendar: () -> Unit,
     onTraining: () -> Unit,
     onCompare: () -> Unit,
     onGym: () -> Unit,
@@ -54,8 +57,9 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -77,6 +81,13 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                MainButton(
+                    label = "Calendar",
+                    description = "Everything done · what's planned",
+                    icon = "📅",
+                    onClick = onCalendar
+                )
+
                 MainButton(
                     label = "Chicago 2027",
                     description = "Winter base · Dec–May",
@@ -113,7 +124,7 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }

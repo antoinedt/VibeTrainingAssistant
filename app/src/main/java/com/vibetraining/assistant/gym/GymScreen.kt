@@ -15,10 +15,10 @@ import com.vibetraining.assistant.gym.ui.theme.IronPulseTheme
  * the gym's own settings, so pointing it at the old VibeGym folder brings back all sessions.
  */
 @Composable
-fun GymScreen() {
+fun GymScreen(onOpenCalendar: () -> Unit = {}) {
     val activity = LocalContext.current as ComponentActivity
     val gymViewModel: GymViewModel = viewModel(viewModelStoreOwner = activity)
     IronPulseTheme {
-        IronPulseApp(viewModel = gymViewModel)
+        IronPulseApp(viewModel = gymViewModel, onOpenCalendar = onOpenCalendar)
     }
 }
