@@ -18,8 +18,8 @@ data class BikeSettings(
     val mode: ResistanceMode = ResistanceMode.GEARS,
     /** Game look: "chicago", "storm" or "neon". */
     val theme: String = "chicago",
-    /** Which of the 10 riders you ride as, see [BikeRiders]. */
-    val rider: String = "classic",
+    /** Which of the riders you ride as, see [BikeRiders]. */
+    val rider: String = BikeRiders.DEFAULT,
     /** True once Strava was authorized with upload rights from this section. */
     val stravaCanWrite: Boolean = false,
 )
@@ -28,7 +28,7 @@ object BikeThemes {
     val all = listOf(
         "chicago" to "Chicago coach chase",
         "storm" to "Storm Valley",
-        "neon" to "Neon grid",
+        "neon" to "Neon city",
     )
     fun label(key: String) = all.firstOrNull { it.first == key }?.second ?: all.first().second
 }
@@ -36,17 +36,15 @@ object BikeThemes {
 /** The riders the game can draw; the keys match RIDERS in assets/game/game2.js. */
 object BikeRiders {
     val all = listOf(
-        "classic" to "Classic",
-        "tt" to "Time trialist",
-        "mtb" to "Mountain biker",
-        "courier" to "City courier",
-        "retro" to "Retro pro",
-        "climber" to "Climber",
-        "ponytail" to "Ponytail",
+        "redteam" to "Red team",
+        "beard" to "Bearded rouleur",
+        "champ" to "National champ",
         "sprinter" to "Sprinter",
-        "robot" to "Robot",
-        "hero" to "Caped hero",
+        "goldbot" to "Gold bot",
     )
+    const val DEFAULT = "redteam"
+    /** A saved key from an older build may name a rider that is gone: fall back to the first one. */
+    fun valid(key: String?) = if (all.any { it.first == key }) key!! else DEFAULT
     fun label(key: String) = all.firstOrNull { it.first == key }?.second ?: all.first().second
 }
 
@@ -66,7 +64,7 @@ class BikeSettingsStore(private val context: Context) {
             ftp = p[K.FTP] ?: 200,
             mode = runCatching { ResistanceMode.valueOf(p[K.MODE] ?: "GEARS") }.getOrDefault(ResistanceMode.GEARS),
             theme = p[K.THEME] ?: "chicago",
-            rider = p[K.RIDER] ?: "classic",
+            rider = BikeRiders.valid(p[K.RIDER]),
             stravaCanWrite = p[K.STRAVA_WRITE] ?: false,
         )
     }

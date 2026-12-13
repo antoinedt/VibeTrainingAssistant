@@ -102,6 +102,26 @@ Sprite.prototype.outline = function (col, glow) {
   img.data.set(o); this.ctx.putImageData(img, 0, 0);
 };
 Sprite.prototype.blit = function (ctx, x, y) { ctx.drawImage(this.cv, Math.round(x), Math.round(y)); };
+/* copy a bigger sprite into this one at a smaller size: each new pixel takes the colour
+   that covers most of its patch, so the pixel art stays crisp instead of blurring */
+Sprite.prototype.shrinkFrom = function (src) {
+  var sd = src.ctx.getImageData(0, 0, src.w, src.h).data, img = this.ctx.createImageData(this.w, this.h), d = img.data;
+  var sx = src.w / this.w, sy = src.h / this.h;
+  for (var y = 0; y < this.h; y++) for (var x = 0; x < this.w; x++) {
+    var x0 = Math.floor(x * sx), x1 = Math.max(x0 + 1, Math.floor((x + 1) * sx)), y0 = Math.floor(y * sy), y1 = Math.max(y0 + 1, Math.floor((y + 1) * sy));
+    var best = -1, bn = 0, tot = 0, cnt = {};
+    for (var yy = y0; yy < y1; yy++) for (var xx = x0; xx < x1; xx++) {
+      var i = (yy * src.w + xx) * 4; tot++;
+      if (sd[i + 3] < 128) continue;
+      var k = (sd[i] << 16) | (sd[i + 1] << 8) | sd[i + 2], n = (cnt[k] || 0) + 1; cnt[k] = n;
+      if (n > bn) { bn = n; best = k; }
+    }
+    var filled = 0; for (var kk in cnt) filled += cnt[kk];
+    if (best < 0 || filled * 2 < tot) continue;
+    var o = (y * this.w + x) * 4; d[o] = best >> 16; d[o + 1] = (best >> 8) & 255; d[o + 2] = best & 255; d[o + 3] = 255;
+  }
+  this.ctx.putImageData(img, 0, 0);
+};
 
 /* ---------- shapes: height above the ground line at a layer coordinate ---------- */
 function tri(t) { t = ((t % 2) + 2) % 2; return 1 - Math.abs(t - 1); }
@@ -174,6 +194,11 @@ function antennaColor(L, x, y, top, pal) {
 function layerTop(L, coord) {
   if (!L || L.shape === 'none') return G;
   if (L.shape === 'skyline') return G - skyHeight(L, coord);
+  if (L.shape === 'chisky') return chiTop(L, coord);
+  if (L.shape === 'megacity') return megaTop(L, coord);
+  if (L.shape === 'signrow') return signTop(L, coord);
+  if (L.shape === 'skyway') return G - L.base;
+  if (L.shape === 'twoflats') return G - flatCol(L, coord).h;
   if (L.shape === 'ltrack' || L.shape === 'bridge' || L.shape === 'pier') return G - L.base;
   return G - SHAPES[L.shape](L, coord);
 }
@@ -182,6 +207,11 @@ function layerColor(L, coord, y, top, t, x) {
   var dy = y - top;
   switch (L.shape) {
     case 'skyline': if (y < top) return antennaColor(L, coord, y, top, L.pal); return skyColor(L, coord, y, top, L.pal);
+    case 'chisky': return y < top ? null : chiColor(L, coord, y);
+    case 'megacity': return y < top ? null : megaColor(L, coord, y, t);
+    case 'signrow': return y < top ? null : signColor(L, coord, y, t);
+    case 'skyway': return skywayColor(L, coord, y, top, t);
+    case 'twoflats': return y < top ? null : flatColor(L, coord, y);
     case 'mountains': {
       if (y < top) return null;
       var slope = SHAPES.mountains(L, coord + 1) - SHAPES.mountains(L, coord);
@@ -290,9 +320,23 @@ function groundAt(Gd, wx, y, x, t) {
       var ab = hsh(Math.floor(wx / 2) * 7 + ry * 11);
       return ab > 0.9 ? Gd.hi : ab < 0.08 ? Gd.sh : Gd.c;
     }
+    case 'grate': {
+      if (ry === Gd.lineAt) return md(Math.floor(wx / 6), 2) === 0 ? Gd.line : Gd.c;
+      if (md(u, 4) === 0 || md(ry, 3) === 0) return Gd.sh;
+      return md(u + ry, 7) === 0 ? Gd.hi : Gd.c;
+    }
     case 'planks': {
       if (u % 7 === 0) return Gd.sh;
       return ry % 5 === 0 ? Gd.hi : Gd.c;
+    }
+    case 'wet': {
+      if (ry === Gd.lineAt) return md(Math.floor(wx / 8), 2) === 0 ? Gd.line : Gd.c;
+      var k = Math.floor(wx / 2), rh = hsh(k * 3.31);
+      if (rh > 0.88 && ry < 13 - Math.floor(hsh(k * 1.3) * 6)) {
+        var rc = [Gd.r1, Gd.r2, Gd.r3][Math.floor(hsh(k * 7.1) * 3)];
+        if (md(ry + Math.floor(t * 4 + hsh(k) * 4), 5) !== 0) return ry < 4 ? rc : (bay(x, y) < 0.6 ? rc : Gd.c);
+      }
+      return (ry > 8 && bay(x, y) < 0.25) ? Gd.sh : Gd.c;
     }
     case 'neon': {
       return ry > 12 ? Gd.c : (bay(x, y) < ry / 12 ? Gd.c : Gd.sh);
@@ -301,31 +345,42 @@ function groundAt(Gd, wx, y, x, t) {
   return Gd.c;
 }
 
-/* blocks: [{kind, start, end, scene}] in world px; maxTZ caps how long a transition lasts */
+/* blocks: [{kind, start, end, scene}] in world px; maxTZ caps how long a transition lasts.
+   When the theme has a link scene (blocks.link), each change goes area A -> link -> area B:
+   A fades into the link over the first 30% of the zone, the link holds, then fades into B. */
+function zoneAt(A, B, u, L, i) {
+  if (!L) return { a: A, b: B, f: sstep(u), i: i };
+  if (u < 0.3) return { a: A, b: L, f: sstep(u / 0.3), i: i };
+  if (u > 0.7) return { a: L, b: B, f: sstep((u - 0.7) / 0.3), i: i };
+  return { a: L, b: null, f: 0, i: i };
+}
+function zoneTZ(blocks, i, maxTZ) { return Math.min(maxTZ, 0.4 * Math.min(blocks[i].end - blocks[i].start, blocks[i + 1].end - blocks[i + 1].start)); }
 function sceneAt(blocks, wx, maxTZ) {
-  var n = blocks.length, i = 0;
+  var n = blocks.length, i = 0, L = blocks.link;
   if (wx <= blocks[0].start) return { a: blocks[0].scene, b: null, f: 0, i: 0 };
   while (i < n - 1 && wx >= blocks[i].end) i++;
   var B = blocks[i];
   if (i < n - 1) {
-    var tz = Math.min(maxTZ, 0.4 * Math.min(B.end - B.start, blocks[i + 1].end - blocks[i + 1].start));
-    if (wx > B.end - tz) return { a: B.scene, b: blocks[i + 1].scene, f: sstep((wx - (B.end - tz)) / (2 * tz)), i: i };
+    var tz = zoneTZ(blocks, i, maxTZ);
+    if (wx > B.end - tz) return zoneAt(B.scene, blocks[i + 1].scene, (wx - (B.end - tz)) / (2 * tz), L, i);
   }
   if (i > 0) {
-    var A = blocks[i - 1], tz2 = Math.min(maxTZ, 0.4 * Math.min(A.end - A.start, B.end - B.start));
-    if (wx < B.start + tz2) return { a: A.scene, b: B.scene, f: sstep((wx - (B.start - tz2)) / (2 * tz2)), i: i };
+    var tz2 = zoneTZ(blocks, i - 1, maxTZ);
+    if (wx < B.start + tz2) return zoneAt(blocks[i - 1].scene, B.scene, (wx - (B.start - tz2)) / (2 * tz2), L, i);
   }
   return { a: B.scene, b: null, f: 0, i: i };
 }
+/* how much of the link scene shows at a point, 0..1 */
+function linkW(sc, L) { if (!L) return 0; return (sc.a === L ? 1 - sc.f : 0) + (sc.b === L ? sc.f : 0); }
 
 /* a hazy far-off layer behind the 'far' one, made from the scene itself so every scene gets one */
 function backSpec(S) {
   if (S._back !== undefined) return S._back;
   var F = S.far, sky = S.sky[S.sky.length - 1], b = null;
   if (F && F.shape !== 'none') {
-    var base = F.shape === 'skyline' ? F.pal.c : F.c;
+    var isSky = F.shape === 'skyline' || F.shape === 'chisky' || F.shape === 'megacity', base = isSky ? F.pal.c : F.c;
     var col = mix(base, sky, 0.6), col2 = mix(base, sky, 0.45);
-    if (F.shape === 'skyline') b = { kind: 'blocks', top: ((F.base || 10) + (F.amp || 20)) * 1.1, seed: (F.seed || 1) + 5, c: col, hi: col2, win: F.pal.lit > 0.4 || S.stars ? mix(F.pal.win, col, 0.5) : null };
+    if (isSky) b = { kind: 'blocks', top: ((F.base || 10) + (F.amp || 20)) * 1.1, seed: (F.seed || 1) + 5, c: col, hi: col2, win: F.pal.lit > 0.4 || S.stars ? mix(F.pal.win, col, 0.5) : null };
     else b = { kind: 'ridge', L: { base: (F.base || 10) + 14, amp: (F.amp || 20) * 0.8, seed: (F.seed || 1) + 2.3 }, c: col, hi: col2 };
   }
   S._back = b; return b;
@@ -343,7 +398,8 @@ function backColor(B, coord, y, top) {
 }
 /* how fast each ground row slides: the far edge slower than the rider's line, the bottom edge faster */
 function rowSpeed(y) { return 0.8 + (y - G) * 0.025; }
-function drawBackground(buf, theme, blocks, riderWorld, riderX, t, maxTZ, scroll) {
+function drawBackground(buf, theme, blocks, riderWorld, riderX, t, maxTZ, scroll, kx) {
+  kx = kx || 1;
   if (scroll === undefined) scroll = riderWorld;
   var mode = theme.mode, pick = theme.picker, here = sceneAt(blocks, riderWorld, maxTZ);
   var Sa = here.a, Sb = here.b, sf = here.f;
@@ -355,7 +411,7 @@ function drawBackground(buf, theme, blocks, riderWorld, riderX, t, maxTZ, scroll
     sun = { x: a0.x + (b0.x - a0.x) * sf, y: a0.y + (b0.y - a0.y) * sf, r: a0.r + (b0.r - a0.r) * sf, c: pick.at(a0.c, b0.c, sf, 0, 0), c2: pick.at(a0.c2 || a0.c, b0.c2 || b0.c, sf, 0, 0), stripes: a0.stripes || b0.stripes };
   }
   for (var sx = 0; sx < W; sx++) {
-    var wx = riderWorld + (sx - riderX);
+    var wx = riderWorld + (sx - riderX) * kx;
     var col = sceneAt(blocks, wx, maxTZ), A = col.a, B = col.b, f = col.f;
     var backX = scroll * 0.08 + sx, farX = scroll * 0.2 + sx, midX = scroll * 0.45 + sx, cloudX = scroll * 0.035 + sx + t * 3;
     // sky + clouds + sun
@@ -423,50 +479,321 @@ function drawLayerCol(buf, pick, sx, coord, La, Lb, f, t) {
     if (c) buf.px(sx, y2, c);
   }
 }
+/* ---------- Chicago: a skyline of real landmarks that don't repeat often, and streets of two-flats ---------- */
+var CHI_LOT = 22;
+/* each landmark: width, body height per column, optional spire/antennas, and how it is coloured */
+var CHI_LM = {
+  willis: { w: 13, h: function (lx) { return lx < 3 ? 46 : lx < 6 ? 64 : lx < 9 ? 72 : lx < 11 ? 58 : 40; }, ant: { 6: 12, 8: 10 },
+    col: function (lx, up, h, P) { if (up === h - 1) return P.c2; if (up === 20 || up === 44 || up === 63) return P.c2; if (lx === 3 || lx === 6 || lx === 9) return P.sh; return P.dark; } },
+  hancock: { w: 11, h: function (lx) { var d = Math.abs(lx - 5); return d <= 3 ? 66 : d === 4 ? 46 : 22; }, ant: { 4: 14, 6: 14 },
+    col: function (lx, up, h, P) { if (up === h - 1) return P.c2; var row = up % 18, k = lx - 1; if (h > 40 && k >= 0 && k <= 8 && (Math.abs(row - k * 2) < 1 || Math.abs(row - (16 - k * 2)) < 1)) return P.light; if (row === 0 && h > 40) return P.light; return P.dark; } },
+  trump: { w: 10, h: function (lx) { return lx < 2 ? 36 : lx < 4 ? 50 : lx < 8 ? 62 : 52; }, ant: { 5: 16 },
+    col: function (lx, up, h, P) { if (up === h - 1) return P.hi; return lx % 2 ? P.light : P.c; } },
+  aon: { w: 9, h: function (lx) { return lx > 0 && lx < 8 ? 64 : 0; },
+    col: function (lx, up, h, P) { if (up >= h - 2) return P.hi; return lx % 2 ? P.light : P.hi; } },
+  marina: { w: 14, h: function (lx) { var a = lx >= 1 && lx <= 5, b = lx >= 8 && lx <= 12, e = lx === 1 || lx === 5 || lx === 8 || lx === 12; return a || b ? (e ? 33 : 34) : 9; },
+    col: function (lx, up, h, P) { if (h < 12) return P.c; var e = lx === 1 || lx === 5 || lx === 8 || lx === 12; if (up % 3 === 0) return P.light; return e ? P.c : (up % 3 === 1 ? P.dark : P.c); } },
+  tribune: { w: 9, h: function (lx) { if (lx < 1 || lx > 7) return 0; if (lx === 4) return 52; return lx % 2 ? 48 : 45; },
+    col: function (lx, up, h, P) { if (up >= 42) return (lx + up) % 2 ? P.stone : P.stone2; return lx % 2 === 0 && up % 4 && up < 40 ? P.stone2 : P.stone; } },
+  wrigley: { w: 11, h: function (lx) { return lx >= 4 && lx <= 6 ? 46 : 30; }, ant: { 5: 6 },
+    col: function (lx, up, h, P) { if (lx === 5 && up === 39) return P.dark; if (up === h - 1) return P.light; return up % 3 === 1 && lx % 2 && up < 28 ? P.stone2 : P.white; } },
+  carbide: { w: 7, h: function (lx) { return lx < 1 || lx > 5 ? 0 : lx === 3 ? 50 : (lx === 2 || lx === 4) ? 46 : 40; }, ant: { 3: 6 },
+    col: function (lx, up, h, P) { if (up >= 40) return P.gold; return lx % 2 ? P.green : P.green2; }, antCol: 'gold' },
+  crain: { w: 9, h: function (lx) { return [52, 55, 58, 61, 50, 61, 58, 55, 52][lx]; },
+    col: function (lx, up, h, P) { if (up >= 50) return lx === 4 ? P.sh : P.light; return lx % 2 ? P.c : P.c2; } },
+  stregis: { w: 12, h: function (lx) { return lx < 4 ? 58 : lx < 8 ? 68 : 62; },
+    col: function (lx, up, h, P) { if (up === h - 1) return P.hi; if (up % 4 === 0) return P.light; var o = lx < 4 ? 0 : lx < 8 ? 1 : 2; return (lx + o) % 3 === 0 ? P.glass2 : P.glass; } },
+  wacker: { w: 9, h: function (lx) { return lx < 1 || lx > 7 ? 0 : (lx >= 3 && lx <= 5) ? 64 : (lx === 2 || lx === 6) ? 60 : 54; },
+    col: function (lx, up, h, P) { if (up >= 55 && up <= 57 && lx >= 2 && lx <= 6) return P.win; return lx % 2 ? P.stone : P.stone2; } },
+  merch: { w: 20, h: function (lx) { return lx < 2 || lx > 17 ? 31 : 26; },
+    col: function (lx, up, h, P) { if (up >= h - 1) return P.stone; if (up % 3 === 1 && lx % 2 === 1 && up < 24) return P.win; return P.brick; } }
+};
+function chiPal(L) {
+  if (L._P) return L._P;
+  var P = {}, k, src = L.pal; for (k in src) P[k] = src[k];
+  var def = { stone: P.light, stone2: P.c, white: P.hi, gold: P.win, green: P.dark, green2: P.sh, glass: P.c2, glass2: P.c, brick: P.c2 };
+  for (k in def) if (!P[k]) P[k] = def[k];
+  L._P = P; return P;
+}
+/* landmarks come one every few lots, and each one goes through the whole list before any comes back */
+function chiPerm(n, c, seed) {
+  var a = [], i; for (i = 0; i < n; i++) a.push(i);
+  for (i = n - 1; i > 0; i--) { var j = Math.floor(hsh(c * 7.31 + i * 1.7 + seed) * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+function chiLmAt(L, lot) {
+  if (!L.lms) return null;
+  var m = Math.max(3, Math.round(1 / ((L.lmRate || 0.34) * 0.8))), j = Math.floor(lot / m), jit = Math.floor(hsh(j * 2.17 + L.seed) * (m - 1));
+  if (lot !== j * m + jit) return null;
+  var n = L.lms.length, c = Math.floor(j / n), pos = j - c * n, P = chiPerm(n, c, L.seed);
+  var idx = P[pos];
+  if (pos === 0 && n > 1) { var prev = chiPerm(n, c - 1, L.seed)[n - 1]; if (prev === idx) idx = P[1]; }
+  else if (pos === 1 && n > 1) { var prev2 = chiPerm(n, c - 1, L.seed)[n - 1], first = P[0] === prev2 ? P[1] : P[0]; if (idx === first) idx = P[0]; }
+  return L.lms[idx];
+}
+/* what stands in one column of a Chicago skyline: body height, antenna, and the colour rule */
+function chiCol(L, x) {
+  var xi = Math.floor(x);
+  if (!L._cc || L._ccn > 6000) { L._cc = {}; L._ccn = 0; }
+  var hit = L._cc[xi]; if (hit) return hit;
+  var lot = Math.floor(xi / CHI_LOT), lx = xi - lot * CHI_LOT, r = null, lmk = chiLmAt(L, lot);
+  if (lmk) {
+    var M = CHI_LM[lmk], off = Math.floor((CHI_LOT - M.w) / 2), mx = lx - off;
+    if (mx >= 0 && mx < M.w) { var hh = M.h(mx); if (hh > 0) r = { h: Math.round(hh * (L.lmScale || 1)), ant: M.ant && M.ant[mx] ? M.ant[mx] : 0, lm: M, mx: mx, scale: L.lmScale || 1 }; }
+    if (!r) r = { h: Math.round(L.base * (0.45 + 0.4 * hsh(lot * 9.1 + lx))), plain: true, id: lot * 7 + (lx > 11 ? 1 : 0) };
+  } else {
+    // two to four buildings of different widths in this lot
+    var a = 5 + Math.floor(hsh(lot * 2.13 + L.seed) * 6), b = a + 4 + Math.floor(hsh(lot * 3.31 + L.seed) * 6), seg = lx < a ? 0 : lx < b ? 1 : 2, s0 = seg === 0 ? 0 : seg === 1 ? a : b, s1 = seg === 0 ? a : seg === 1 ? b : CHI_LOT;
+    var id = lot * 3 + seg, bh = L.base + Math.floor(Math.pow(hsh(id * 1.11 + L.seed), 1.6) * L.amp), roof = Math.floor(hsh(id * 1.93 + L.seed) * 6), sty = Math.floor(hsh(id * 2.71 + L.seed) * 4);
+    var bx = lx - s0, bw = s1 - s0;
+    if (bx === bw - 1) bh = Math.min(bh, Math.round(L.base * 0.5)); // a sliver of street between
+    var h2 = bh, ant = 0;
+    if (roof === 1 && bw > 4 && (bx === 0 || bx === bw - 2)) h2 = bh - 3;               // setback
+    if (roof === 2 && bx === Math.floor((bw - 1) / 2)) ant = 4 + Math.floor(hsh(id) * 6); // mast
+    if (roof === 3 && (bx === 0 || bx === bw - 2)) h2 = bh - 2;                           // mansard steps
+    if (roof === 3 && (bx === 1 || bx === bw - 3)) h2 = bh - 1;
+    if (roof === 4 && bw > 5 && bx >= 1 && bx <= 2 && bh < L.base + L.amp * 0.5) h2 = bh + 3; // rooftop box
+    r = { h: Math.max(4, h2), ant: ant, sty: sty, bx: bx, bw: bw, id: id, top: bh };
+  }
+  L._cc[xi] = r; L._ccn++; return r;
+}
+function chiTop(L, x) { var c = chiCol(L, x); return G - c.h - c.ant; }
+function chiColor(L, x, y) {
+  var P = chiPal(L);
+  var c = chiCol(L, x), up = G - 1 - y, bodyTop = G - c.h;
+  if (y < bodyTop) { if (c.ant && y >= bodyTop - c.ant) return y === bodyTop - c.ant ? P.hi : (c.lm && c.lm.antCol ? P[c.lm.antCol] : P.dark); return null; }
+  if (c.lm) return c.lm.col(c.mx, Math.floor(up / c.scale), Math.floor(c.h / c.scale), P) || P.c;
+  if (c.plain) return up === c.h - 1 ? P.hi : P.c2;
+  if (c.bx === c.bw - 1) return P.sh;
+  if (up === c.h - 1) return P.hi;
+  if (c.bx === 0) return P.sh;
+  var base = hsh(c.id * 5.3 + L.seed) > 0.5 ? P.c : P.c2, lit = P.lit === undefined ? 0.5 : P.lit;
+  switch (c.sty) {
+    case 0: // punched windows
+      if (c.bx % 2 === 1 && up % 3 === 1 && up < c.h - 2) return hsh(c.id * 13 + up * 3 + c.bx) < lit ? P.win : P.sh;
+      return base;
+    case 1: // ribbon windows
+      if (up % 4 === 2 && up < c.h - 2 && c.bx > 0) return hsh(c.id * 7 + up) < lit + 0.2 ? P.win : P.sh;
+      return base;
+    case 2: // glass curtain with mullions
+      if (c.bx % 3 === 0) return P.c2;
+      return (up % 6 === 0) ? P.light : (P.glass || base);
+    default: // stone with pilasters
+      if (c.bx % 2 === 0) return P.light;
+      if (up % 5 === 2 && up < c.h - 2) return hsh(c.id * 11 + up) < lit ? P.win : P.sh;
+      return base;
+  }
+}
+/* two-flats and greystones along a neighbourhood street */
+function flatCol(L, x) {
+  var xi = Math.floor(x), lot = Math.floor(xi / 19), bx = xi - lot * 19, kind = Math.floor(hsh(lot * 3.7 + L.seed) * 3), h = 23 + Math.floor(hsh(lot * 1.9 + L.seed) * 3) * 4;
+  return { lot: lot, bx: bx, kind: kind, h: bx >= 17 ? 0 : h };
+}
+function flatColor(L, x, y) {
+  var f = flatCol(L, x); if (!f.h) return null;
+  var up = G - 1 - y, P = L, wall = f.kind === 0 ? P.grey : f.kind === 1 ? P.brick : P.yellow, wall2 = f.kind === 0 ? P.grey2 : f.kind === 1 ? P.brick2 : P.yellow2;
+  if (up >= f.h) return null;
+  if (up >= f.h - 2) return P.cornice;
+  if (up === f.h - 3) return f.bx % 2 ? P.cornice : wall2;
+  // two floors of windows over a raised basement; a bay on the left on greystones
+  var floorUp = up - 4, fl = Math.floor(floorUp / 9), fr = floorUp - fl * 9;
+  var inWin = floorUp >= 0 && fr >= 2 && fr <= 6 && ((f.bx >= 2 && f.bx <= 3) || (f.bx >= 5 && f.bx <= 6) || (f.bx >= 10 && f.bx <= 11) || (f.bx >= 13 && f.bx <= 14));
+  if (inWin && up < f.h - 4) return fr === 6 ? P.cornice : (hsh(f.lot * 31 + fl * 7 + (f.bx > 8 ? 1 : 0)) < 0.4 ? P.lit : P.win);
+  if (f.kind === 0 && f.bx >= 1 && f.bx <= 7 && floorUp >= 0 && up < f.h - 4 && (f.bx === 1 || f.bx === 7)) return wall2;
+  // stoop and door
+  if (up < 4 && f.bx >= 9 && f.bx <= 15 && up <= 15 - f.bx) return P.step;
+  if (up >= 4 && up < 12 && f.bx >= 13 && f.bx <= 15 && floorUp < 9) return up === 11 ? P.cornice : P.door;
+  if (up < 4 && f.bx < 8 && f.bx % 3 === 1 && up === 2) return P.win;
+  if (f.bx === 0 || f.bx === 16) return wall2;
+  return (f.kind === 1 && up % 2 === 0 && (f.bx + (up >> 1)) % 3 === 0) ? wall2 : wall;
+}
+/* ---------- Neon: a rain-soaked megacity ---------- */
+/* made-up 3x5 glyphs for the signs: a pattern of strokes from a hash, never real writing */
+function glyphOn(seed, gx, gy) {
+  var g = Math.floor(hsh(seed * 3.17) * 4096);
+  if (gy === 0 || gy === 4) return ((g >> gx) & 1) || gx === 1;
+  if (gy === 2) return ((g >> (3 + gx)) & 1) || gx === 1;
+  return gx === 1 ? ((g >> (6 + gy)) & 1) : ((g >> (9 + gx + gy)) & 1);
+}
+function megaCol(L, x) {
+  var xi = Math.floor(x);
+  if (!L._mc || L._mcn > 6000) { L._mc = {}; L._mcn = 0; }
+  var hit = L._mc[xi]; if (hit) return hit;
+  var lot = Math.floor(xi / 16), lx = xi - lot * 16;
+  if (L.pagoda && hsh(lot * 5.17 + L.seed * 0.31) < L.pagoda) {
+    // a five-storey pagoda: each tier a little narrower, flared eaves, a spire on top
+    var d = Math.abs(lx - 7.5), tiers = 0, pb = Math.round(L.base * 0.3);
+    for (var k = 0; k < 5; k++) if (d <= 7.5 - k * 1.1) tiers = k + 1;
+    var ph = tiers ? pb + tiers * 7 : 0, pr = { id: lot * 2, pagoda: true, lx: lx, d: d, tiers: tiers, base: pb, h: ph, top: ph, ant: d < 1 ? 9 : 0 };
+    L._mc[xi] = pr; L._mcn++; return pr;
+  }
+  var a = 4 + Math.floor(hsh(lot * 2.3 + L.seed) * 6), seg = lx < a ? 0 : 1, s0 = seg ? a : 0, s1 = seg ? 16 : a;
+  var id = lot * 2 + seg, bx = lx - s0, bw = s1 - s0, h = L.base + Math.floor(Math.pow(hsh(id * 1.7 + L.seed), 0.7) * L.amp);
+  var r = { id: id, bx: bx, bw: bw, h: bx === bw - 1 ? Math.round(h * 0.55) : h, top: h, ant: 0 };
+  if (hsh(id * 4.1) > 0.55 && bx === Math.floor(bw / 2)) r.ant = 3 + Math.floor(hsh(id) * 7);
+  r.sign = bw >= 5 && hsh(id * 6.7 + L.seed) > 0.8; r.board = bw >= 6 && hsh(id * 8.3 + L.seed) > 0.9;
+  r.neon = Math.floor(hsh(id * 9.9) * 3);
+  L._mc[xi] = r; L._mcn++; return r;
+}
+function megaTop(L, x) { var c = megaCol(L, x); return G - c.h - c.ant; }
+function megaColor(L, x, y, t) {
+  var c = megaCol(L, x), P = L.pal, up = G - 1 - y, bodyTop = G - c.h, N = [P.n1, P.n2, P.n3][c.neon];
+  if (c.pagoda) {
+    if (y < bodyTop) { if (!c.ant || y < bodyTop - c.ant) return null; return y === bodyTop - c.ant ? P.blink : (md(y, 3) ? P.dark : P.sh); }
+    if (up < c.base) return P.dark;
+    var tu = (up - c.base) % 7, tk = Math.floor((up - c.base) / 7), wall = 7.5 - tk * 1.1 - 1.2;
+    if (tu >= 5) return tu === 5 ? P.blink : P.dark; // eave and its neon trim
+    if (c.d > wall) return null;
+    if (tu === 2 && md(Math.floor(c.lx), 2) === 0 && c.d < wall - 1) return hsh(c.id + tk * 3 + c.lx) < 0.6 ? P.win2 : P.sh;
+    return c.d > wall - 1 ? P.sh : P.c2;
+  }
+  if (y < bodyTop) { if (!c.ant || y < bodyTop - c.ant) return null; return y === bodyTop - c.ant ? (md(Math.floor(t * 2 + c.id), 2) ? P.blink : P.dark) : P.dark; }
+  if (c.bx === c.bw - 1) return P.dark;
+  if (up === c.h - 1) return P.hi;
+  if (c.bx === 0) return P.sh;
+  // a giant animated billboard near the top
+  if (c.board && up < c.h - 4 && up >= c.h - 18 && c.bx >= 1 && c.bx <= c.bw - 2) {
+    if (up === c.h - 5 || up === c.h - 18 || c.bx === 1 || c.bx === c.bw - 2) return P.n2;
+    var ph = md(Math.floor(t * 0.5 + c.id), 3), band = md(Math.floor((up + t * 10) / 3), 3);
+    if (ph === 0) return band === 0 ? P.n1 : band === 1 ? P.n3 : P.board;
+    if (ph === 1) return glyphOn(c.id * 7 + Math.floor((c.bx - 2) / 4) + Math.floor((up - c.h + 17) / 6) * 5, (c.bx - 2) % 4, (up - c.h + 17) % 6) && (c.bx - 2) % 4 < 3 && (up - c.h + 17) % 6 < 5 ? P.n1 : P.board;
+    return md(c.bx + up + Math.floor(t * 6), 5) === 0 ? P.n3 : P.board;
+  }
+  // a vertical sign of glyphs down one side
+  if (c.sign && c.bx >= 1 && c.bx <= 5 && up < c.h * 0.75 && up > c.h * 0.25) {
+    var on = md(Math.floor(t * 3 + c.id * 1.3), 9) !== 0;
+    if (c.bx === 1 || c.bx === 5) return on ? N : P.sh;
+    var gy = Math.floor(up - c.h * 0.25), cell = Math.floor(gy / 6), row = gy % 6;
+    if (row === 5) return P.board;
+    return on && glyphOn(c.id * 13 + cell, c.bx - 2, row) ? P.hi : P.board;
+  }
+  // windows
+  if (c.bx % 2 === 1 && up % 3 === 1 && up < c.h - 2) { var w = hsh(c.id * 11 + up * 3 + c.bx); return w < (P.lit || 0.35) ? (w < P.lit * 0.2 ? P.win2 : P.win) : P.sh; }
+  return hsh(c.id * 5.3) > 0.5 ? P.c : P.c2;
+}
+/* poles and hanging signs right along the street */
+function signCol(L, x) {
+  var xi = Math.floor(x), lot = Math.floor(xi / 21), bx = xi - lot * 21, s = hsh(lot * 3.3 + L.seed);
+  var hs = 6 + Math.floor(hsh(lot * 1.9) * 10), hh = 14 + Math.floor(hsh(lot * 2.9) * 10);
+  return { lot: lot, bx: bx, kind: s < 0.22 ? 'tall' : s < 0.36 ? 'wide' : 'none', hs: hs, hh: hh, col: Math.floor(hsh(lot * 7.7) * 3) };
+}
+function signTop(L, x) {
+  var s = signCol(L, x);
+  if (s.kind === 'tall') return s.bx === 2 || (s.bx >= 3 && s.bx <= 8) ? G - (s.hs + s.hh + 1) : G;
+  if (s.kind === 'wide') return s.bx === 2 || s.bx === 15 ? G - 30 : (s.bx >= 1 && s.bx <= 16 ? G - 30 : G);
+  return G;
+}
+function signColor(L, x, y, t) {
+  var s = signCol(L, x), up = G - 1 - y, P = L, N = [P.n1, P.n2, P.n3][s.col], on = md(Math.floor(t * 4 + s.lot * 2.1), 11) !== 0;
+  if (s.kind === 'tall') {
+    if (s.bx === 2 && up < s.hs + s.hh) return P.pole;
+    if (s.bx >= 3 && s.bx <= 8 && up >= s.hs && up <= s.hs + s.hh) {
+      if (s.bx === 3 || s.bx === 8 || up === s.hs || up === s.hs + s.hh) return on ? N : P.frame;
+      var gy = up - s.hs - 1, cell = Math.floor(gy / 6), row = gy % 6;
+      if (row === 5 || s.bx === 7) return P.frame;
+      return on && glyphOn(s.lot * 17 + cell, s.bx - 4, 4 - row) ? P.hi : P.frame;
+    }
+    return null;
+  }
+  if (s.kind === 'wide') {
+    if ((s.bx === 2 || s.bx === 15) && up < 24) return P.pole;
+    if (s.bx >= 1 && s.bx <= 16 && up >= 23 && up <= 29) {
+      if (s.bx === 1 || s.bx === 16 || up === 23 || up === 29) return on ? N : P.frame;
+      var gx = s.bx - 2, c4 = Math.floor(gx / 4);
+      return on && gx % 4 < 3 && glyphOn(s.lot * 5 + c4, gx % 4, 28 - up) ? P.hi : P.frame;
+    }
+    return null;
+  }
+  return null;
+}
+/* an elevated skyway with streams of head and tail lights */
+function md(v, n) { return ((v % n) + n) % n; }
+function skywayColor(L, coord, y, top, t) {
+  var dy = y - top, u = Math.floor(coord), m = md(u, 48);
+  if (dy < 0) return null;
+  if (dy === 0) return L.hi;
+  if (dy === 1) return (md(u + Math.floor(t * 50), 11) < 2) ? L.tail : L.c;
+  if (dy === 2) return (md(u - Math.floor(t * 70), 13) < 2) ? L.head : L.c;
+  if (dy === 3) return L.c;
+  if (dy === 4) return L.glow;
+  if (m < 3 && y < G) return m === 0 ? L.hi : L.sh;
+  return null;
+}
 
 /* ---------- themes ---------- */
+var CHI_DAY = { c: '#7c7c7c', c2: '#bcbcbc', dark: '#000000', light: '#bcbcbc', hi: '#fcfcfc', sh: '#545454', win: '#a4e4fc', lit: 0.5, glass: '#3cbcfc', glass2: '#0078f8', stone: '#fce0a8', stone2: '#e4c890', white: '#fcfcfc', gold: '#f8b800', green: '#005800', green2: '#004058', brick: '#881400' };
 var T_CHICAGO = {
   key: 'chicago', name: 'Chicago coach chase', mode: 'nes', pickMode: 'dither', chaser: 'coach', dest: 'finish', outline: '#000000',
-  rider: { jersey: '#3cbcfc', jersey2: '#fcfcfc', accent: '#f83800', shorts: '#000000', skin: '#fca044', skin2: '#e45c10', helmet: '#f83800', helmet2: '#a81000', frame: '#fcfcfc', frame2: '#bcbcbc', tire: '#000000', rim: '#bcbcbc', shoe: '#fcfcfc' },
+  rider: { jersey: '#3cbcfc', jersey2: '#fcfcfc', accent: '#f83800', shorts: '#000000', skin: '#fca044', skin2: '#e45c10', helmet: '#f83800', helmet2: '#a81000', frame: '#f8b800', frame2: '#ac7c00', tire: '#000000', rim: '#bcbcbc', shoe: '#fcfcfc' },
   grid: null,
+  link: {
+    name: 'Chicago River bridge', sky: ['#0078f8', '#3cbcfc', '#a4e4fc'], horizon: 78,
+    clouds: { c: '#fcfcfc', hi: '#fcfcfc', sh: '#a4e4fc', y: 24, h: 6, w: 22, gap: 88, density: 0.5, spread: 14, seed: 12 },
+    far: { shape: 'chisky', base: 30, amp: 34, seed: 29, lmRate: 0.36, lms: ['marina', 'trump', 'wrigley', 'tribune', 'willis', 'wacker'], pal: CHI_DAY },
+    mid: { shape: 'water', base: 26, c: '#008888', sh: '#004058', hi: '#00e8d8', refl: '#58f898' },
+    ground: { edge: '#000000', band: 1, tex: 'grate', c: '#7c7c7c', hi: '#bcbcbc', sh: '#545454', line: '#f8b800', lineAt: 10 },
+    boats: true,
+    rail: { c: '#881400', hi: '#e45c10', sh: '#503000' },
+    decor: [], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#a81000' }
+  },
   scenes: {
     warm: [{
       name: 'Lakefront trail', sky: ['#0078f8', '#3cbcfc', '#a4e4fc', '#a4e4fc'], horizon: 86,
-      clouds: { c: '#fcfcfc', hi: '#fcfcfc', sh: '#a4e4fc', mid: '#fcfcfc', y: 30, h: 7, w: 22, gap: 76, density: 0.6, spread: 18, seed: 2 },
-      far: { shape: 'skyline', base: 12, amp: 26, seed: 1, every: 13, landmarks: { 2: 'hancock', 7: 'trump', 10: 'aon' }, pal: { c: '#7c7c7c', c2: '#0078f8', dark: '#000000', light: '#bcbcbc', hi: '#fcfcfc', sh: '#000000', win: '#a4e4fc', lit: 0.5 } },
+      clouds: { c: '#fcfcfc', hi: '#fcfcfc', sh: '#a4e4fc', mid: '#fcfcfc', y: 26, h: 7, w: 22, gap: 76, density: 0.6, spread: 18, seed: 2 },
+      far: { shape: 'chisky', base: 12, amp: 26, seed: 1, lms: ['willis', 'hancock', 'aon', 'trump', 'stregis', 'crain', 'wacker', 'carbide'], pal: CHI_DAY },
       mid: { shape: 'water', base: 9, c: '#0078f8', sh: '#0058f8', hi: '#a4e4fc', refl: '#3cbcfc' },
       ground: { edge: '#007800', band: 3, bandTex: 'grass', bandC: '#00a800', band2: '#58d854', tex: 'path', c: '#bcbcbc', hi: '#fcfcfc', sh: '#7c7c7c', line: '#f8b800', lineAt: 9 },
-      decor: ['tree', 'lamp', 'bench', 'tree', 'jogger'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#a81000' }
+      decor: ['tree', 'lamp', 'bench', 'tree', 'jogger', 'bikedock', 'chiflag'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#a81000' }
     }],
     hard: [{
       name: 'Under the L', sky: ['#0058f8', '#3cbcfc', '#a4e4fc'], horizon: 70, train: true,
-      far: { shape: 'skyline', base: 30, amp: 34, seed: 4, every: 11, landmarks: { 3: 'willis', 8: 'aon' }, pal: { c: '#a81000', c2: '#7c7c7c', dark: '#000000', light: '#bcbcbc', hi: '#fcfcfc', sh: '#000000', win: '#f8d878', lit: 0.45 } },
+      far: { shape: 'chisky', base: 26, amp: 30, seed: 4, lms: ['willis', 'wacker', 'carbide', 'merch', 'crain', 'tribune'], pal: { c: '#a81000', c2: '#7c7c7c', dark: '#000000', light: '#bcbcbc', hi: '#fcfcfc', sh: '#000000', win: '#f8d878', lit: 0.45, glass: '#0078f8', glass2: '#0058f8', stone: '#fce0a8', stone2: '#e4c890', white: '#fcfcfc', gold: '#f8b800', green: '#005800', green2: '#004058', brick: '#881400' } },
       mid: { shape: 'ltrack', base: 34, c: '#545454', hi: '#7c7c7c', sh: '#000000' },
       ground: { edge: '#000000', band: 3, bandTex: 'curb', bandC: '#bcbcbc', band2: '#fcfcfc', tex: 'asphalt', c: '#545454', hi: '#7c7c7c', sh: '#000000', line: '#f8b800', lineAt: 11 },
-      decor: ['hydrant', 'lamp', 'newsbox', 'lamp', 'sign'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#a81000' }
+      decor: ['hydrant', 'lamp', 'newsbox', 'lstop', 'lamp', 'hotdog'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#a81000' }
     }, {
       name: 'Riverwalk', sky: ['#0078f8', '#3cbcfc', '#a4e4fc'], horizon: 74,
-      clouds: { c: '#fcfcfc', hi: '#fcfcfc', sh: '#a4e4fc', y: 24, h: 6, w: 20, gap: 90, density: 0.5, spread: 12, seed: 5 },
-      far: { shape: 'skyline', base: 22, amp: 30, seed: 7, every: 12, landmarks: { 1: 'marina', 2: 'marina', 6: 'trump', 10: 'willis' }, pal: { c: '#7c7c7c', c2: '#0058f8', dark: '#000000', light: '#fcfcfc', hi: '#fcfcfc', sh: '#000000', win: '#a4e4fc', lit: 0.5 } },
+      clouds: { c: '#fcfcfc', hi: '#fcfcfc', sh: '#a4e4fc', y: 22, h: 6, w: 20, gap: 90, density: 0.5, spread: 12, seed: 5 },
+      far: { shape: 'chisky', base: 18, amp: 28, seed: 7, lmRate: 0.42, lms: ['marina', 'trump', 'wrigley', 'tribune', 'carbide', 'stregis', 'willis'], pal: CHI_DAY },
       mid: { shape: 'bridge', base: 16, c: '#a81000', hi: '#f87858', sh: '#881400', water: '#007800', water2: '#00a800' },
       ground: { edge: '#881400', band: 2, bandTex: 'rail', band2: '#000000', tex: 'brick', c: '#e45c10', hi: '#fca044', mortar: '#881400' },
-      decor: ['lamp', 'planter', 'bench', 'lamp'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#ac7c00' }
+      decor: ['lamp', 'planter', 'bench', 'lamp', 'chiflag'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#ac7c00' }
+    }, {
+      name: 'Wicker Park two-flats', sky: ['#0078f8', '#3cbcfc', '#a4e4fc'], horizon: 80,
+      clouds: { c: '#fcfcfc', hi: '#fcfcfc', sh: '#a4e4fc', y: 20, h: 6, w: 24, gap: 84, density: 0.55, spread: 14, seed: 8 },
+      far: { shape: 'chisky', base: 8, amp: 18, seed: 13, lmRate: 0.3, lmScale: 0.75, lms: ['willis', 'hancock', 'trump', 'stregis'], pal: { c: '#3cbcfc', c2: '#a4e4fc', dark: '#0058f8', light: '#a4e4fc', hi: '#fcfcfc', sh: '#0078f8', win: '#fcfcfc', lit: 0.2, glass: '#a4e4fc', glass2: '#3cbcfc' } },
+      mid: { shape: 'twoflats', seed: 3, grey: '#bcbcbc', grey2: '#7c7c7c', brick: '#a81000', brick2: '#881400', yellow: '#f8d878', yellow2: '#ac7c00', cornice: '#545454', win: '#0058f8', lit: '#a4e4fc', step: '#bcbcbc', door: '#503000' },
+      ground: { edge: '#000000', band: 3, bandTex: 'curb', bandC: '#bcbcbc', band2: '#fcfcfc', tex: 'asphalt', c: '#545454', hi: '#7c7c7c', sh: '#000000', line: '#fcfcfc', lineAt: 12 },
+      decor: ['tree', 'hydrant', 'lstop', 'tree', 'newsbox', 'hotdog'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#a81000' }
+    }, {
+      name: 'Magnificent Mile', sky: ['#0058f8', '#0078f8', '#3cbcfc', '#a4e4fc'], horizon: 76,
+      far: { shape: 'chisky', base: 22, amp: 30, seed: 19, lmRate: 0.45, lms: ['hancock', 'tribune', 'wrigley', 'trump', 'carbide'], pal: CHI_DAY },
+      mid: { shape: 'none' },
+      ground: { edge: '#000000', band: 3, bandTex: 'curb', bandC: '#bcbcbc', band2: '#fcfcfc', tex: 'asphalt', c: '#7c7c7c', hi: '#bcbcbc', sh: '#545454', line: '#f8b800', lineAt: 10 },
+      decor: ['planter', 'lamp', 'watertower', 'flowerbed', 'chiflag', 'lamp'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#a81000' }
     }],
     easy: [{
       name: 'Navy Pier', sky: ['#3cbcfc', '#a4e4fc', '#fcfcfc'], horizon: 92,
       clouds: { c: '#fcfcfc', hi: '#fcfcfc', sh: '#bcbcbc', y: 34, h: 8, w: 26, gap: 70, density: 0.65, spread: 16, seed: 3 },
-      far: { shape: 'skyline', base: 6, amp: 14, seed: 9, every: 9, landmarks: { 4: 'hancock' }, pal: { c: '#a4e4fc', c2: '#a4e4fc', dark: '#3cbcfc', light: '#fcfcfc', hi: '#fcfcfc', sh: '#3cbcfc', win: '#fcfcfc', lit: 0.3 } },
+      far: { shape: 'chisky', base: 6, amp: 12, seed: 9, lmRate: 0.3, lmScale: 0.6, lms: ['hancock', 'aon', 'stregis', 'trump', 'willis'], pal: { c: '#a4e4fc', c2: '#a4e4fc', dark: '#3cbcfc', light: '#fcfcfc', hi: '#fcfcfc', sh: '#3cbcfc', win: '#fcfcfc', lit: 0.3, glass: '#a4e4fc', glass2: '#3cbcfc', stone: '#fcfcfc', stone2: '#a4e4fc', white: '#fcfcfc', gold: '#fcfcfc', green: '#3cbcfc', green2: '#3cbcfc', brick: '#3cbcfc' } },
       mid: { shape: 'water', base: 16, c: '#0078f8', sh: '#0058f8', hi: '#fcfcfc', refl: '#3cbcfc' },
       ground: { edge: '#503000', band: 3, bandTex: 'rail', band2: '#fcfcfc', tex: 'planks', c: '#ac7c00', hi: '#f8b800', sh: '#503000' },
-      decor: ['flags', 'lamp', 'wheel', 'bench', 'flags'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#a81000' }
+      decor: ['flags', 'lamp', 'wheel', 'bench', 'flags', 'hotdog'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#a81000' }
+    }, {
+      name: 'Millennium Park', sky: ['#0078f8', '#3cbcfc', '#a4e4fc'], horizon: 88,
+      clouds: { c: '#fcfcfc', hi: '#fcfcfc', sh: '#a4e4fc', y: 22, h: 7, w: 24, gap: 80, density: 0.6, spread: 16, seed: 11 },
+      far: { shape: 'chisky', base: 16, amp: 28, seed: 23, lmRate: 0.4, lms: ['aon', 'carbide', 'crain', 'stregis', 'wacker', 'willis'], pal: CHI_DAY },
+      mid: { shape: 'treeline', base: 8, c: '#007800', hi: '#00a800', sh: '#005800' },
+      ground: { edge: '#005800', band: 3, bandTex: 'grass', bandC: '#007800', band2: '#58d854', tex: 'path', c: '#fce0a8', hi: '#fcfcfc', sh: '#ac7c00', line: '#fce0a8', lineAt: -1 },
+      decor: ['bean', 'tree', 'lamp', 'flowerbed', 'bikedock', 'tree'], dp: { leaf: '#00a800', leafHi: '#58d854', leafSh: '#007800', trunk: '#ac7c00', metal: '#000000', wood: '#a81000' }
     }],
     cool: [{
       name: 'Grant Park dusk', sky: ['#881400', '#e45c10', '#fca044', '#f8d878'], horizon: 96,
       sun: { x: 196, y: 80, r: 11, c: '#f8d878', c2: '#fce0a8' },
-      far: { shape: 'skyline', base: 18, amp: 30, seed: 11, every: 11, landmarks: { 2: 'willis', 5: 'aon', 8: 'trump' }, pal: { c: '#6844fc', c2: '#881400', dark: '#000000', light: '#9878f8', hi: '#d8b8f8', sh: '#000000', win: '#f8d878', lit: 0.6 } },
+      far: { shape: 'chisky', base: 16, amp: 28, seed: 11, lmRate: 0.4, lms: ['willis', 'aon', 'crain', 'wacker', 'carbide', 'trump'], pal: { c: '#6844fc', c2: '#4428bc', dark: '#000000', light: '#9878f8', hi: '#d8b8f8', sh: '#000000', win: '#f8d878', lit: 0.6, glass: '#6844fc', glass2: '#4428bc', stone: '#9878f8', stone2: '#6844fc', white: '#d8b8f8', gold: '#f8b800', green: '#000000', green2: '#4428bc', brick: '#4428bc' } },
       mid: { shape: 'treeline', base: 8, c: '#007800', hi: '#00a800', sh: '#005800' },
       ground: { edge: '#005800', band: 3, bandTex: 'grass', bandC: '#007800', band2: '#00a800', tex: 'path', c: '#fce0a8', hi: '#fcfcfc', sh: '#e45c10', line: '#fce0a8', lineAt: -1 },
-      decor: ['tree', 'lamp', 'flowerbed', 'tree'], dp: { leaf: '#007800', leafHi: '#00a800', leafSh: '#005800', trunk: '#503000', metal: '#000000', wood: '#881400' }
+      decor: ['tree', 'lamp', 'flowerbed', 'tree', 'chiflag'], dp: { leaf: '#007800', leafHi: '#00a800', leafSh: '#005800', trunk: '#503000', metal: '#000000', wood: '#881400' }
     }]
   }
 };
@@ -519,46 +846,65 @@ var T_STORM = {
   }
 };
 
+var NEON_PAL = function (c, c2, hi, win, n1, n2, n3, lit) { return { c: c, c2: c2, dark: '#05020a', hi: hi, sh: '#0a0514', win: win, win2: '#ffe600', lit: (lit || 0.3) * 0.4, n1: n1, n2: n2, n3: n3, board: '#0a0418', blink: '#ff2b4a' }; };
+var NEON_SIGNS = function (n1, n2, n3) { return { shape: 'signrow', seed: 1, pole: '#1a0a2a', frame: '#0a0418', hi: '#fff4ff', n1: n1, n2: n2, n3: n3 }; };
 var T_NEON = {
-  key: 'neon', name: 'Neon grid', mode: 'smooth', pickMode: 'lerp', chaser: 'hovercar', dest: 'arcade', outline: '#22e6ff', glow: true, sunGlow: true,
-  rider: { jersey: '#ff2bd6', jersey2: '#22e6ff', accent: '#ffe600', shorts: '#140028', skin: '#e8a888', skin2: '#a86a6a', helmet: '#22e6ff', helmet2: '#0a7a9a', frame: '#ffe600', frame2: '#b89a00', tire: '#0a0014', rim: '#22e6ff', shoe: '#ffffff' },
+  key: 'neon', name: 'Neon city', mode: 'smooth', pickMode: 'lerp', chaser: 'hovercar', dest: 'arcade', outline: '#22e6ff', glow: true, sunGlow: true,
+  rider: { jersey: '#ff2bd6', jersey2: '#22e6ff', accent: '#ffe600', shorts: '#140028', skin: '#e8a888', skin2: '#a86a6a', helmet: '#22e6ff', helmet2: '#0a7a9a', frame: '#ff7a1a', frame2: '#a84a00', tire: '#0a0014', rim: '#ffffff', shoe: '#ffffff' },
+  link: {
+    name: 'Torii passage', sky: ['#05010a', '#12041e', '#2a0a2e', '#4a1030'], horizon: 98, lanterns: true,
+    far: { shape: 'megacity', base: 22, amp: 40, seed: 21, pagoda: 0.22, pal: NEON_PAL('#140a1e', '#100818', '#2e1a3a', '#ffd27a', '#ff2b4a', '#ff8a3c', '#ffffff', 0.18) },
+    mid: { shape: 'none' },
+    ground: { edge: '#ff2b4a', band: 1, tex: 'wet', c: '#0c0408', sh: '#050204', hi: '#2a1018', r1: '#ff2b4a', r2: '#ff8a3c', r3: '#fff3c0', line: '#ff2b4a', lineAt: 10 },
+    decor: ['torii'], sparse: 0.75, dp: { leaf: '#0d0220', leafHi: '#ff2b4a', trunk: '#0d0220', metal: '#2a1050' }
+  },
   scenes: {
     warm: [{
-      name: 'Downtown dusk', sky: ['#0d0221', '#261447', '#541b5e', '#a6276b', '#ff6a5a'], horizon: 100, grid: '#ff3fd2',
-      sun: { x: 140, y: 86, r: 24, c: '#ffd23f', c2: '#ff3f8e', stripes: true },
-      far: { shape: 'skyline', base: 14, amp: 34, seed: 2, pal: { c: '#1a0a33', c2: '#24093f', dark: '#0d0220', light: '#2a1050', hi: '#ff3fd2', sh: '#0d0220', win: '#22e6ff', lit: 0.35 } },
-      mid: { shape: 'none' },
-      ground: { edge: '#ff3fd2', band: 1, tex: 'neon', c: '#120022', sh: '#3a0a5a' },
-      decor: ['palm', 'neonsign', 'palm', 'lightpole'], dp: { leaf: '#0d0220', leafHi: '#ff3fd2', trunk: '#0d0220', metal: '#2a1050' }
+      name: 'Yokocho lanes', sky: ['#07020f', '#160830', '#2e0c48', '#561654', '#8a2266'], horizon: 98, lanterns: true,
+      far: { shape: 'megacity', base: 28, amp: 52, seed: 2, pagoda: 0.1, pal: NEON_PAL('#1a0f33', '#140a28', '#3a2a6a', '#22e6ff', '#ff2b4a', '#22e6ff', '#ffe600') },
+      mid: NEON_SIGNS('#ff2b4a', '#22e6ff', '#ffe600'),
+      ground: { edge: '#ff3fd2', band: 1, tex: 'wet', c: '#0c0616', sh: '#05020a', hi: '#3a2a5a', r1: '#ff2b4a', r2: '#22e6ff', r3: '#ffe600', line: '#22e6ff', lineAt: 10 },
+      decor: ['yatai', 'vent', 'vending', 'yatai', 'vsign', 'stall'], sparse: 0.6, dp: { leaf: '#0d0220', leafHi: '#ff3fd2', trunk: '#0d0220', metal: '#2a1050' }
     }],
     hard: [{
-      name: 'Red tunnel', sky: ['#14000c', '#2e0024', '#5c0034', '#a00c40'], horizon: 96, grid: '#ff2b4a', speed: true,
-      far: { shape: 'skyline', base: 38, amp: 40, seed: 5, pal: { c: '#2a0018', c2: '#3a0020', dark: '#14000c', light: '#4a0028', hi: '#ff2b4a', sh: '#14000c', win: '#ff8a3c', lit: 0.5 } },
-      mid: { shape: 'ltrack', base: 44, c: '#3a0020', hi: '#ff2b4a', sh: '#14000c' },
-      ground: { edge: '#ff2b4a', band: 1, tex: 'neon', c: '#140008', sh: '#40001a' },
-      decor: ['lightpole', 'barrier', 'lightpole'], dp: { leaf: '#14000c', leafHi: '#ff2b4a', trunk: '#14000c', metal: '#3a0020' }
+      name: 'Rain alley', sky: ['#020208', '#080a1c', '#101a32', '#18283e'], horizon: 96, rain: true, rainN: 32, speed: true,
+      far: { shape: 'megacity', base: 40, amp: 56, seed: 5, pal: NEON_PAL('#0e1426', '#0a0e1c', '#24345a', '#22e6ff', '#22e6ff', '#ff3fd2', '#7cff4a', 0.18) },
+      mid: NEON_SIGNS('#22e6ff', '#ff3fd2', '#ff2b4a'),
+      ground: { edge: '#22e6ff', band: 1, tex: 'wet', c: '#060a14', sh: '#02040a', hi: '#2a3a5a', r1: '#22e6ff', r2: '#ff3fd2', r3: '#ff2b4a', line: '#ff3fd2', lineAt: 10 },
+      decor: ['vent', 'vsign', 'vending', 'yatai', 'vsign'], sparse: 0.6, dp: { leaf: '#05010f', leafHi: '#22e6ff', trunk: '#05010f', metal: '#1a2040' }
     }, {
-      name: 'Overpass', sky: ['#05010f', '#120530', '#2a0a50', '#5a1070'], horizon: 98, grid: '#b14cff', stars: true, speed: true,
-      far: { shape: 'skyline', base: 22, amp: 36, seed: 8, pal: { c: '#0e0626', c2: '#160a36', dark: '#05010f', light: '#22104a', hi: '#22e6ff', sh: '#05010f', win: '#ff3fd2', lit: 0.3 } },
-      mid: { shape: 'ltrack', base: 30, c: '#1a0a40', hi: '#b14cff', sh: '#05010f' },
+      name: 'Maglev skyway', sky: ['#0c0006', '#260010', '#4e0a20', '#7a1a2a'], horizon: 96, traffic: true, speed: true, maglev: true,
+      far: { shape: 'megacity', base: 34, amp: 48, seed: 8, pagoda: 0.08, pal: NEON_PAL('#2a0a18', '#1e0612', '#5a1a30', '#ff8a3c', '#ff2b4a', '#ff8a3c', '#ffe600', 0.35) },
+      mid: { shape: 'skyway', base: 42, c: '#1a0a14', hi: '#ff2b4a', sh: '#0a0408', tail: '#ff2b4a', head: '#fff3c0', glow: '#ff8a3c' },
+      ground: { edge: '#ff2b4a', band: 1, tex: 'wet', c: '#12060a', sh: '#060204', hi: '#3a1a24', r1: '#ff2b4a', r2: '#ff8a3c', r3: '#fff3c0', line: '#ffe600', lineAt: 10 },
+      decor: ['lightpole', 'barrier', 'vsign', 'drone'], sparse: 0.6, dp: { leaf: '#14000c', leafHi: '#ff2b4a', trunk: '#14000c', metal: '#3a0020' }
+    }, {
+      name: 'Data highway', sky: ['#05010f', '#120530', '#2a0a50', '#5a1070'], horizon: 98, grid: '#b14cff', holo: true, speed: true,
+      far: { shape: 'megacity', base: 22, amp: 46, seed: 14, pal: NEON_PAL('#140a30', '#0e0624', '#3a1a6a', '#b14cff', '#b14cff', '#22e6ff', '#ff3fd2') },
+      mid: { shape: 'none' },
       ground: { edge: '#b14cff', band: 1, tex: 'neon', c: '#0a0418', sh: '#24084a' },
-      decor: ['lightpole', 'neonsign', 'barrier'], dp: { leaf: '#05010f', leafHi: '#b14cff', trunk: '#05010f', metal: '#1a0a40' }
+      decor: ['lightpole', 'drone', 'barrier', 'torii'], sparse: 0.6, dp: { leaf: '#05010f', leafHi: '#b14cff', trunk: '#05010f', metal: '#1a0a40' }
     }],
     easy: [{
-      name: 'Bay bridge', sky: ['#020818', '#06203a', '#0c3e66', '#167a96'], horizon: 100, grid: '#22e6ff', stars: true,
-      sun: { x: 70, y: 34, r: 8, c: '#e8fdff', c2: '#a0f4ff' },
-      far: { shape: 'skyline', base: 8, amp: 18, seed: 12, pal: { c: '#06203a', c2: '#082a48', dark: '#020818', light: '#0c3e66', hi: '#22e6ff', sh: '#020818', win: '#9ff8ff', lit: 0.3 } },
+      name: 'Harbor holograms', sky: ['#020818', '#06203a', '#0c3e66', '#167a96'], horizon: 100, holo: true,
+      far: { shape: 'megacity', base: 18, amp: 36, seed: 12, pagoda: 0.08, pal: NEON_PAL('#06203a', '#041a30', '#0c3e66', '#9ff8ff', '#22e6ff', '#ff3fd2', '#9ff8ff', 0.25) },
       mid: { shape: 'bridge', base: 26, c: '#0a3a5a', hi: '#22e6ff', sh: '#062a40', water: '#04182e', water2: '#06243f' },
-      ground: { edge: '#22e6ff', band: 1, tex: 'neon', c: '#020c18', sh: '#06304a' },
-      decor: ['palm', 'lightpole', 'palm'], dp: { leaf: '#020818', leafHi: '#22e6ff', trunk: '#020818', metal: '#0a3a5a' }
+      ground: { edge: '#22e6ff', band: 1, tex: 'wet', c: '#030c18', sh: '#01060c', hi: '#0c3e66', r1: '#22e6ff', r2: '#ff3fd2', r3: '#9ff8ff', line: '#9ff8ff', lineAt: 11 },
+      decor: ['vsign', 'vending', 'drone', 'yatai'], sparse: 0.6, dp: { leaf: '#020818', leafHi: '#22e6ff', trunk: '#020818', metal: '#0a3a5a' }
+    }, {
+      name: 'Shrine rooftop', sky: ['#0a0418', '#1e0a3a', '#3e1258', '#6e1e6a'], horizon: 98, sakura: true, lanterns: true,
+      far: { shape: 'megacity', base: 14, amp: 30, seed: 17, pagoda: 0.3, pal: NEON_PAL('#1e0f3a', '#160a2c', '#4a2a7a', '#ffe600', '#ff2b4a', '#ff3fd2', '#22e6ff', 0.4) },
+      mid: NEON_SIGNS('#ff2b4a', '#ff3fd2', '#ffe600'),
+      ground: { edge: '#ff2b4a', band: 1, tex: 'wet', c: '#100a1c', sh: '#06040c', hi: '#3a2a4a', r1: '#ff2b4a', r2: '#ff3fd2', r3: '#ffb0d8', line: '#ff3fd2', lineAt: 10 },
+      decor: ['torii', 'vending', 'yatai', 'torii', 'vent'], sparse: 0.6, dp: { leaf: '#0d0220', leafHi: '#ffe600', trunk: '#0d0220', metal: '#2a1050' }
     }],
     cool: [{
-      name: 'Sunrise rooftops', sky: ['#2a0f2e', '#6a1f45', '#c2453f', '#ff9a3c', '#ffd27a'], horizon: 100, grid: '#ff9a3c',
-      sun: { x: 176, y: 92, r: 22, c: '#fff3a8', c2: '#ff8a3c', stripes: true },
-      far: { shape: 'skyline', base: 16, amp: 30, seed: 15, pal: { c: '#3a1024', c2: '#4a1430', dark: '#2a0a1c', light: '#5a1a38', hi: '#ffb35a', sh: '#2a0a1c', win: '#ffd27a', lit: 0.25 } },
+      name: 'Sakura dawn', sky: ['#1a0f2e', '#3e1a44', '#86364a', '#d8683c', '#ffb86a'], horizon: 100, sakura: true,
+      sun: { x: 176, y: 90, r: 18, c: '#ffe0a0', c2: '#ff8a3c' },
+      far: { shape: 'megacity', base: 24, amp: 44, seed: 15, pagoda: 0.22, pal: NEON_PAL('#3a1630', '#2c1026', '#6a2a44', '#ffd27a', '#ff9a3c', '#ff3fd2', '#22e6ff', 0.2) },
       mid: { shape: 'none' },
-      ground: { edge: '#ff9a3c', band: 1, tex: 'neon', c: '#1a0812', sh: '#4a1428' },
-      decor: ['palm', 'neonsign', 'palm'], dp: { leaf: '#2a0a1c', leafHi: '#ff9a3c', trunk: '#2a0a1c', metal: '#4a1430' }
+      ground: { edge: '#ff9a3c', band: 1, tex: 'wet', c: '#1a0a12', sh: '#0a0408', hi: '#4a2030', r1: '#ff9a3c', r2: '#ff3fd2', r3: '#ffb0d8', line: '#ffd27a', lineAt: 10 },
+      decor: ['torii', 'vending', 'vent', 'yatai'], sparse: 0.6, dp: { leaf: '#2a0a1c', leafHi: '#ff9a3c', trunk: '#2a0a1c', metal: '#4a1430' }
     }]
   }
 };
@@ -645,21 +991,33 @@ function drawStorm(p, x, t, near) {
     p.line(lx + 1, ly, lx + 7, ly + 14, '#ffffff', 1);
   }
 }
-/* Neon grid's chaser: an original hover cruiser with a light bar and a searchlight */
+/* Neon city's chaser: an original hover cruiser with a light bar and a searchlight */
 function drawHover(p, x, t, near) {
-  var c = p.c, y = G - 34 + Math.round(Math.sin(t * 3) * 2);
-  c.fillStyle = 'rgba(255,240,170,' + (0.10 + near * 0.12) + ')'; c.beginPath(); c.moveTo(x + 22, y + 8); c.lineTo(x + 92, G + 14); c.lineTo(x + 52, G + 14); c.closePath(); c.fill();
-  p.ell(x + 4, G + 4, 22, 2, 'rgba(34,230,255,0.35)');
-  for (var f = 0; f < 3; f++) p.r(x - 22 - f * 3 - ((t * 30) % 3), y + 6 + f, 4, 1, f % 2 ? '#ff8a3c' : '#ffe600');
-  // hull
-  p.c.fillStyle = '#2a0a4a'; c.beginPath(); c.moveTo(x - 20, y + 4); c.lineTo(x + 22, y + 6); c.lineTo(x + 26, y + 10); c.lineTo(x - 18, y + 11); c.closePath(); c.fill();
-  p.r(x - 18, y + 9, 42, 1, '#ff3fd2'); p.r(x - 20, y + 4, 40, 1, '#b14cff');
-  p.c.fillStyle = '#22e6ff'; c.beginPath(); c.moveTo(x - 6, y + 4); c.lineTo(x + 2, y - 3); c.lineTo(x + 12, y - 3); c.lineTo(x + 16, y + 5); c.closePath(); c.fill();
-  p.r(x + 1, y - 2, 6, 1, '#e8fdff');
-  p.r(x - 22, y, 3, 6, '#2a0a4a'); p.r(x - 22, y, 3, 1, '#ff3fd2');
-  var blink = Math.floor(t * 8) % 2;
-  p.r(x + 2, y - 6, 4, 2, blink ? '#ff2b4a' : '#4a2bff'); p.r(x + 7, y - 6, 4, 2, blink ? '#4a2bff' : '#ff2b4a');
-  if (blink) { c.fillStyle = 'rgba(255,43,74,0.25)'; c.fillRect(x - 4, y - 12, 12, 10); } else { c.fillStyle = 'rgba(74,43,255,0.25)'; c.fillRect(x + 4, y - 12, 12, 10); }
+  // a dark police-style hover cruiser: solid black outline, light bar, searchlight on the rider
+  var c = p.c, y = G - 30 + Math.round(Math.sin(t * 3) * 1.5);
+  var hull = [[-26, 2], [14, 0], [28, 5], [30, 10], [-24, 12]], cab = [[-8, 1], [0, -7], [14, -7], [20, 2]];
+  function poly(pts, dx, dy, grow, col) {
+    c.fillStyle = col; c.beginPath();
+    pts.forEach(function (q, k) { var px = x + q[0] + dx + (q[0] < 0 ? -grow : grow), py = y + q[1] + dy + (q[1] < 5 ? -grow : grow); if (k) c.lineTo(px, py); else c.moveTo(px, py); });
+    c.closePath(); c.fill();
+  }
+  // searchlight cone and the glow it throws on the road
+  c.fillStyle = 'rgba(200,240,255,' + (0.10 + near * 0.14).toFixed(2) + ')'; c.beginPath(); c.moveTo(x + 26, y + 8); c.lineTo(x + 100, G + 14); c.lineTo(x + 62, G + 14); c.closePath(); c.fill();
+  p.ell(x + 2, G + 5, 26, 2, 'rgba(255,63,210,0.45)');
+  // thruster flames
+  for (var f = 0; f < 3; f++) p.r(x - 32 - f * 3 - ((t * 30) % 3), y + 5 + f * 2, 5, 1, f % 2 ? '#ff8a3c' : '#ffe600');
+  // outline first, then the body on top of it
+  poly(cab, 0, 0, 1, '#000000'); poly(hull, 0, 0, 1, '#000000');
+  poly(hull, 0, 0, 0, '#2c2c44');
+  p.r(x - 24, y + 8, 52, 2, '#44446a'); p.r(x - 24, y + 11, 50, 1, '#ff3fd2');
+  p.r(x - 22, y + 5, 46, 1, '#ffffff');
+  poly(cab, 0, 0, 0, '#22e6ff'); p.r(x + 1, y - 6, 7, 1, '#e8fdff'); p.r(x + 9, y - 6, 1, 7, '#0a6a8a');
+  p.r(x + 26, y + 6, 3, 2, '#fff3c0');
+  p.r(x - 28, y + 1, 4, 9, '#000000'); p.r(x - 27, y + 2, 2, 7, '#30304a');
+  // light bar
+  var blink = Math.floor(t * 6) % 2;
+  p.r(x, y - 10, 15, 3, '#000000'); p.r(x + 1, y - 9, 6, 1, blink ? '#ff2b4a' : '#5a1020'); p.r(x + 8, y - 9, 6, 1, blink ? '#1a2a6a' : '#3c6cff');
+  c.fillStyle = blink ? 'rgba(255,43,74,0.22)' : 'rgba(60,108,255,0.22)'; c.fillRect(x + (blink ? -4 : 6), y - 16, 14, 10);
 }
 
 /* ---------- scenery props ---------- */
@@ -766,6 +1124,223 @@ function drawTrain(p, x) {
     if (car === 0) { p.r(cx0, ty + 2, 3, 6, '#000000'); p.r(cx0 + 1, ty + 9, 1, 1, '#f8d878'); p.text('L', cx0 + 4, ty - 0, '#f83800'); }
   }
 }
+/* ---------- Chicago street props ---------- */
+DECOR.lstop = { w: 14, h: 34, draw: function (p) {
+  p.r(6, 9, 2, 25, '#545454'); p.r(6, 9, 1, 25, '#7c7c7c'); p.r(4, 32, 6, 2, '#000000');
+  p.r(0, 0, 14, 10, '#000000'); p.r(1, 1, 12, 8, '#0058f8'); p.text('L', 5, 2, '#fcfcfc');
+  p.r(1, 11, 4, 2, '#f83800'); p.r(5, 11, 4, 2, '#00a800'); p.r(9, 11, 4, 2, '#503000');
+} };
+DECOR.hotdog = { w: 28, h: 30, draw: function (p) {
+  p.r(13, 6, 1, 12, '#7c7c7c');
+  for (var u = 0; u < 7; u++) { var bump = Math.round(Math.sin((u + 0.5) / 7 * Math.PI) * 4); p.r(1 + u * 3.6, 6 - bump, 4, 3 + bump, u % 2 ? '#f8d878' : '#f83800'); }
+  p.r(2, 17, 24, 10, '#fcfcfc'); p.r(2, 17, 24, 2, '#f83800'); p.r(2, 25, 24, 1, '#bcbcbc');
+  p.r(6, 20, 15, 4, '#f8b800'); p.ell(13, 22, 6, 1, '#c84c0c'); p.r(8, 21, 11, 1, '#f8d878');
+  p.disc(6, 27, 2, '#000000'); p.disc(22, 27, 2, '#000000'); p.r(26, 18, 2, 1, '#7c7c7c');
+} };
+DECOR.bean = { rare: true, w: 48, h: 22, draw: function (p) {
+  p.ell(24, 12, 23, 9, '#7c7c7c'); p.ell(24, 11, 22, 8, '#bcbcbc'); p.ell(24, 8, 19, 5, '#a4e4fc'); p.ell(23, 6, 14, 2, '#fcfcfc');
+  for (var i = 0; i < 9; i++) { var bx = 8 + i * 3.6, bh = 2 + Math.floor((i * 7) % 4); p.r(bx, 12 - bh, 2, bh, i % 3 ? '#545454' : '#7c7c7c'); }
+  p.r(6, 13, 36, 1, '#fcfcfc'); p.ell(24, 21, 8, 3, '#545454'); p.ell(24, 21, 6, 2, '#000000');
+  p.r(36, 6, 4, 1, '#fcfcfc'); p.r(9, 15, 3, 1, '#fcfcfc');
+} };
+DECOR.watertower = { rare: true, w: 26, h: 50, draw: function (p) {
+  var s = '#fce0a8', s2 = '#e4c890', d = '#ac7c00';
+  p.r(2, 32, 22, 18, s); p.r(2, 32, 2, 18, s2); p.r(2, 31, 22, 1, d);
+  for (var k = 0; k < 6; k++) p.r(2 + k * 4, 29, 2, 2, s);
+  p.r(0, 26, 4, 24, s2); p.r(22, 26, 4, 24, s2); p.r(0, 24, 4, 2, d); p.r(22, 24, 4, 2, d); p.r(1, 22, 2, 2, s2); p.r(23, 22, 2, 2, s2);
+  p.r(10, 40, 6, 10, '#503000'); p.ell(13, 40, 3, 2, '#503000');
+  p.r(8, 12, 10, 20, s); p.r(8, 12, 2, 20, s2); for (var w = 0; w < 3; w++) p.r(12, 15 + w * 6, 2, 3, '#503000');
+  p.r(7, 10, 12, 2, d); for (k = 0; k < 4; k++) p.r(7 + k * 3, 8, 2, 2, s);
+  p.r(10, 2, 6, 8, s); p.r(10, 2, 1, 8, s2); p.tri(13, 3, 3, 4, '#7c7c7c'); p.r(12, 4, 2, 3, '#503000');
+} };
+DECOR.bikedock = { w: 32, h: 13, draw: function (p) {
+  p.r(0, 11, 32, 2, '#7c7c7c'); p.r(0, 11, 32, 1, '#bcbcbc');
+  for (var b = 0; b < 3; b++) { var x = 2 + b * 10; p.ring(x + 2, 8, 3, '#000000'); p.ring(x + 8, 8, 3, '#000000'); p.line(x + 2, 8, x + 5, 4, '#3cbcfc', 1); p.line(x + 5, 4, x + 8, 8, '#3cbcfc', 1); p.line(x + 4, 8, x + 5, 4, '#3cbcfc', 1); p.r(x + 4, 3, 3, 1, '#000000'); p.r(x + 7, 2, 1, 3, '#545454'); p.r(x + 8, 4, 2, 2, '#3cbcfc'); }
+} };
+ANIM.chiflag = function (p, x, t) {
+  p.r(x, G - 36, 1, 36, '#bcbcbc'); p.r(x - 1, G - 37, 3, 1, '#f8b800');
+  for (var c = 0; c < 14; c++) {
+    var dy = Math.round(Math.sin(t * 5 - c * 0.5) * 1.2), fx = x + 1 + c, fy = G - 36 + dy;
+    p.r(fx, fy, 1, 9, '#fcfcfc'); p.r(fx, fy + 1, 1, 1, '#3cbcfc'); p.r(fx, fy + 7, 1, 1, '#3cbcfc');
+    if (c === 3 || c === 6 || c === 9 || c === 12) { p.r(fx, fy + 3, 1, 3, '#f83800'); p.r(fx - 1, fy + 4, 3, 1, '#f83800'); }
+  }
+};
+/* ---------- Chicago river crossing: the link between areas ---------- */
+/* the bridge railing along the far edge of the road, shown where the link is */
+function drawLinkRail(p, blocks, riderWorld, riderX, kx, pScroll, L, maxTZ) {
+  var c = cs(L.rail.c), hi = cs(L.rail.hi), dk = cs(L.rail.sh || L.rail.c);
+  for (var sx = 0; sx < W; sx++) {
+    var w = linkW(sceneAt(blocks, riderWorld + (sx - riderX) * kx, maxTZ), L);
+    if (w <= 0) continue;
+    var u = Math.floor(pScroll + sx);
+    for (var y = G - 11; y < G; y++) {
+      if (w < 1 && bay(sx, y) >= w) continue;
+      var dy = y - (G - 11), col = null;
+      if (md(u, 36) < 2) col = dy === 0 ? hi : c;
+      else if (dy === 0) col = hi; else if (dy === 1 || dy === 10) col = c;
+      else if (md(u + dy, 9) === 0 || md(u - dy, 9) === 0) col = dk;
+      if (col) p.r(sx, y, 1, 1, col);
+    }
+  }
+}
+/* a limestone bridge house with a copper roof at each end of the bridge */
+function bridgeHouse(p, x, t, side) {
+  var s = '#fce0a8', s2 = '#e4c890', d = '#ac7c00', cu = '#00a800', cu2 = '#005800', y = G;
+  p.r(x - 11, y - 30, 22, 30, s); p.r(x - 11, y - 30, 3, 30, s2); p.r(x + 9, y - 30, 2, 30, s2);
+  for (var k = 0; k < 4; k++) p.r(x - 11, y - 25 + k * 7, 22, 1, s2);
+  p.r(x - 13, y - 32, 26, 3, d); p.r(x - 12, y - 33, 24, 1, s);
+  p.tri(x, y - 46, 12, 13, cu); p.r(x - 12, y - 34, 24, 1, cu2); p.r(x - 1, y - 50, 2, 5, cu2); p.r(x - 2, y - 52, 4, 2, '#f8b800');
+  for (var w = 0; w < 2; w++) { p.r(x - 7 + w * 9, y - 26, 5, 8, '#0058f8'); p.r(x - 7 + w * 9, y - 26, 5, 1, d); p.r(x - 5 + w * 9, y - 26, 1, 8, s); }
+  p.r(x - 3, y - 12, 6, 12, '#503000'); p.ell(x, y - 12, 3, 2, '#503000'); p.r(x + 1, y - 7, 1, 1, '#f8b800');
+  // the bridge's lift seam and its warning light
+  p.r(side ? x + 13 : x - 15, y - 3, 2, 3, '#000000');
+  p.r(side ? x + 12 : x - 14, y - 36, 2, 2, md(Math.floor(t * 2), 2) ? '#f83800' : '#881400');
+}
+/* an architecture tour boat on the river */
+function drawBoat(p, x, t) {
+  var y = G - 19 + Math.round(Math.sin(t * 2) * 0.6);
+  p.r(x, y + 4, 44, 4, '#fcfcfc'); p.r(x + 2, y + 8, 40, 1, '#0058f8'); p.r(x + 44, y + 5, 3, 3, '#fcfcfc'); p.r(x - 2, y + 4, 2, 2, '#fcfcfc');
+  p.r(x + 6, y, 30, 4, '#0058f8'); p.r(x + 6, y, 30, 1, '#3cbcfc');
+  for (var k = 0; k < 7; k++) p.r(x + 8 + k * 4, y + 2 + (k % 2), 2, 2, ['#f83800', '#fca044', '#f8b800', '#fcfcfc'][k % 4]);
+  p.r(x + 38, y - 4, 1, 4, '#000000'); p.r(x + 39, y - 4, 4, 2, '#f83800');
+  for (var w = 0; w < 4; w++) p.r(x - 6 - w * 5, y + 9, 3, 1, '#00e8d8');
+}
+/* ---------- Neon city props, flying traffic and the hologram ---------- */
+var NEONS = ['#ff3fd2', '#22e6ff', '#ffe600', '#ff2b4a'];
+function steam(p, x, y, t, n) {
+  for (var s = 0; s < n; s++) { var ph = md(t * 0.9 + s / n, 1); p.ell(x + Math.sin(t * 2 + s * 2) * 2 + ph * 3, y - ph * 18, 2 + ph * 3, 1 + ph * 2, 'rgba(220,220,255,' + (0.45 * (1 - ph)).toFixed(2) + ')'); }
+}
+ANIM.stall = function (p, x, t) {
+  var y = G;
+  p.r(x - 16, y - 12, 32, 12, '#120a22'); p.r(x - 16, y - 12, 32, 1, '#ff3fd2'); p.r(x - 14, y - 9, 28, 1, '#22e6ff');
+  p.r(x - 15, y - 26, 1, 14, '#2a1a40'); p.r(x + 14, y - 26, 1, 14, '#2a1a40');
+  for (var a = 0; a < 8; a++) p.r(x - 17 + a * 4.4, y - 28 + (a % 2), 5, 4, a % 2 ? '#ff3fd2' : '#2a0a3a');
+  for (var l = 0; l < 3; l++) { var lx = x - 10 + l * 10, sw = Math.round(Math.sin(t * 2 + l) * 0.6); p.r(lx + sw, y - 24, 1, 2, '#2a1a40'); p.ell(lx + sw, y - 20, 3, 2, '#ff2b4a'); p.r(lx + sw - 1, y - 21, 2, 1, '#ffb0a0'); }
+  p.r(x - 10, y - 15, 6, 3, '#e8e8f0'); p.r(x + 2, y - 15, 6, 3, '#e8e8f0'); steam(p, x - 7, y - 16, t, 3); steam(p, x + 5, y - 16, t + 0.4, 3);
+  p.r(x - 13, y - 6, 3, 6, '#2a1a40'); p.r(x + 10, y - 6, 3, 6, '#2a1a40');
+};
+ANIM.vent = function (p, x, t) { p.r(x - 5, G - 1, 10, 2, '#2a2a3a'); for (var g = 0; g < 4; g++) p.r(x - 4 + g * 2.5, G - 1, 1, 2, '#05050a'); steam(p, x, G - 2, t, 5); };
+ANIM.vsign = function (p, x, t) {
+  var seed = Math.floor(x * 0.37), col = NEONS[md(seed, 4)], on = md(Math.floor(t * 4 + seed), 13) !== 0, h = 30;
+  p.r(x, G - h, 1, h, '#2a1a40');
+  p.r(x + 1, G - h - 4, 7, 28, '#0d0220'); if (on) { p.c.strokeStyle = col; p.c.lineWidth = 1; p.c.strokeRect(x + 1.5, G - h - 3.5, 6, 27); }
+  for (var c = 0; c < 4; c++) for (var gy = 0; gy < 5; gy++) for (var gx = 0; gx < 3; gx++) if (on && glyphOn(seed * 11 + c, gx, gy)) p.r(x + 3 + gx, G - h - 2 + c * 6 + gy, 1, 1, '#ffffff');
+};
+ANIM.drone = function (p, x, t) {
+  var y = G - 44 + Math.round(Math.sin(t * 3 + x) * 2);
+  p.r(x - 3, y, 7, 2, '#2a2a3a'); p.r(x - 6, y - 1, 4, 1, '#5a5a6a'); p.r(x + 3, y - 1, 4, 1, '#5a5a6a');
+  p.r(x, y + 2, 1, 1, md(Math.floor(t * 4), 2) ? '#ff2b4a' : '#22e6ff');
+  p.c.fillStyle = 'rgba(34,230,255,0.12)'; p.c.beginPath(); p.c.moveTo(x, y + 2); p.c.lineTo(x - 8, G); p.c.lineTo(x + 9, G); p.c.closePath(); p.c.fill();
+};
+DECOR.vending = { w: 12, h: 22, draw: function (p) {
+  p.r(0, 0, 12, 22, '#1a1030'); p.r(0, 0, 12, 1, '#22e6ff'); p.r(1, 2, 7, 12, '#0a2a3a');
+  for (var r = 0; r < 4; r++) for (var c = 0; c < 3; c++) p.r(2 + c * 2, 3 + r * 3, 1, 2, NEONS[(r + c) % 4]);
+  p.r(9, 4, 2, 3, '#ffe600'); p.r(9, 8, 2, 1, '#22e6ff'); p.r(2, 16, 8, 3, '#05050a'); p.r(0, 21, 12, 1, '#ff3fd2');
+} };
+/* hover cars crossing the sky in lanes, nearer ones bigger and faster */
+function drawTraffic(p, t, scroll, wgt) {
+  var n = Math.round(4 * wgt);
+  for (var i = 0; i < n; i++) {
+    var depth = 0.35 + hsh(i + 5) * 0.65, dir = i % 2 ? 1 : -1, sp = (30 + hsh(i + 2) * 60) * depth;
+    var x = md(hsh(i + 9) * 460 + dir * t * sp - scroll * 0.35 * depth, 460) - 100, y = Math.round(14 + hsh(i * 1.7) * 52 + Math.sin(t + i) * 1);
+    var w = depth > 0.7 ? 9 : 6, h = depth > 0.7 ? 3 : 2, tail = NEONS[i % 4];
+    p.c.fillStyle = 'rgba(255,43,74,' + (0.25 + depth * 0.2).toFixed(2) + ')';
+    if (dir > 0) p.c.fillRect(Math.round(x - 10 * depth - 6), y + 1, Math.round(10 * depth + 6), 1); else p.c.fillRect(Math.round(x + w), y + 1, Math.round(10 * depth + 6), 1);
+    p.r(x, y, w, h, '#1a1030'); p.r(x + 1, y, w - 2, 1, tail);
+    p.r(dir > 0 ? x + w - 1 : x, y + 1, 1, 1, '#fff7d0'); p.r(dir > 0 ? x : x + w - 1, y + 1, 1, 1, '#ff2b4a');
+  }
+}
+/* a giant holographic koi swimming over the city, drawn on alternate rows like a projection */
+function holoRow(p, cx, cy, r, col, hi) { for (var yy = -r; yy <= r; yy++) { var ry = Math.round(cy + yy); var hw = Math.sqrt(Math.max(0, r * r - yy * yy)) * 0.8; p.r(Math.round(cx - hw), ry, Math.round(hw * 2) + 1, 1, (ry & 1) ? col : hi); } }
+function drawKoi(p, t, wgt) {
+  var c = p.c, x = md(t * 14, W + 220) - 80, y = 38 + Math.sin(t * 0.6) * 6;
+  c.save(); c.globalAlpha = 0.55 * wgt;
+  c.fillStyle = 'rgba(34,230,255,0.08)'; c.beginPath(); c.moveTo(x - 14, y + 6); c.lineTo(x - 40, G - 24); c.lineTo(x + 8, G - 24); c.closePath(); c.fill();
+  var segs = [];
+  for (var s = 0; s <= 12; s++) segs.push([x - s * 2.6, y + Math.sin(t * 3 - s * 0.45) * 2.6 * (s / 12)]);
+  var tl = segs[12], fy = Math.sin(t * 3 - 6) * 3;
+  c.fillStyle = '#9ff8ff'; c.beginPath(); c.moveTo(tl[0] + 2, tl[1]); c.lineTo(tl[0] - 9, tl[1] - 7 + fy); c.lineTo(tl[0] - 5, tl[1] + fy * 0.3); c.lineTo(tl[0] - 9, tl[1] + 7 + fy); c.closePath(); c.fill();
+  var f = segs[3]; c.beginPath(); c.moveTo(f[0], f[1] + 3); c.lineTo(f[0] - 6, f[1] + 9 + Math.sin(t * 4) * 1.5); c.lineTo(f[0] - 3, f[1] + 3); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(f[0] + 1, f[1] - 4); c.lineTo(f[0] - 7, f[1] - 9); c.lineTo(f[0] - 5, f[1] - 4); c.closePath(); c.fill();
+  for (var s = 12; s >= 0; s--) {
+    var r = s < 2 ? 5 + s : Math.max(1.5, 7 - (s - 2) * 0.55);
+    var spot = (s === 2 || s === 3 || s === 7 || s === 8);
+    holoRow(p, segs[s][0], segs[s][1], r, spot ? '#ff3fd2' : '#22e6ff', spot ? '#ff9be8' : '#9ff8ff');
+  }
+  p.r(Math.round(x + 1), Math.round(y - 2), 2, 2, '#ffffff'); p.r(Math.round(x + 3), Math.round(y + 2), 2, 1, '#062a33');
+  if (md(Math.floor(t * 9), 17) === 0) { c.globalAlpha = 0.35 * wgt; p.r(x - 50, y - 8 + md(Math.floor(t * 40), 16), 60, 1, '#ffffff'); }
+  c.restore();
+}
+/* ---------- Japanese street life: torii, yatai, lanterns, petals, maglev ---------- */
+function torii(p, x, h, w, red, glow, beam) {
+  var y = G, half = Math.floor(w / 2);
+  p.r(x - half + 3, y - h + 6, 3, h - 6, red); p.r(x + half - 6, y - h + 6, 3, h - 6, red);
+  p.r(x - half + 2, y - 3, 5, 3, beam); p.r(x + half - 7, y - 3, 5, 3, beam);
+  p.r(x - half, y - h + 1, w, 3, red); p.r(x - half - 2, y - h - 1, w + 4, 2, beam); p.r(x - half - 3, y - h - 2, 3, 1, beam); p.r(x + half, y - h - 2, 3, 1, beam);
+  p.r(x - half + 1, y - h + 8, w - 2, 2, red); p.r(x - 1, y - h + 4, 2, 4, red);
+  if (glow) { p.r(x - half, y - h + 4, w, 1, glow); p.r(x - half + 5, y - h + 10, 1, h - 10, glow); p.r(x + half - 4, y - h + 10, 1, h - 10, glow); }
+}
+ANIM.torii = function (p, x, t) { torii(p, x, 34, 26, '#c01020', md(Math.floor(t * 3 + x), 11) ? '#ff2b4a' : null, '#1a0a10'); };
+function chochin(p, x, y, col, lit) { p.r(x - 1, y - 3, 3, 1, '#1a0a10'); p.ell(x, y, 2, 2, col); p.r(x - 1, y, 3, 1, lit); p.r(x - 1, y + 3, 3, 1, '#1a0a10'); }
+ANIM.yatai = function (p, x, t) {
+  var y = G;
+  p.r(x - 15, y - 11, 30, 9, '#6a3a1a'); p.r(x - 15, y - 11, 30, 1, '#a86a3a'); p.r(x - 13, y - 8, 26, 1, '#4a2410');
+  p.r(x - 14, y - 30, 2, 19, '#4a2410'); p.r(x + 12, y - 30, 2, 19, '#4a2410');
+  p.r(x - 17, y - 32, 34, 3, '#2a1a10'); p.r(x - 16, y - 33, 32, 1, '#6a3a1a');
+  for (var n = 0; n < 4; n++) { p.r(x - 12 + n * 6.5, y - 29, 6, 8, '#c01020'); p.r(x - 10 + n * 6.5, y - 27, 2, 3, '#ffffff'); }
+  chochin(p, x - 17, y - 24 + Math.round(Math.sin(t * 2) * 0.5), '#ff2b4a', '#ffd0a0'); chochin(p, x + 17, y - 24 + Math.round(Math.sin(t * 2 + 1) * 0.5), '#ff2b4a', '#ffd0a0');
+  p.r(x - 6, y - 14, 5, 3, '#e8e8f0'); p.r(x + 2, y - 14, 5, 3, '#1a1a1a'); steam(p, x - 4, y - 15, t, 3);
+  p.disc(x - 9, y - 1, 1, '#2a1a10'); p.disc(x + 9, y - 1, 1, '#2a1a10'); p.r(x - 11, y - 5, 4, 1, '#c01020'); p.r(x + 7, y - 5, 4, 1, '#c01020');
+};
+/* strings of paper lanterns across the top of the street, two depths */
+function drawLanterns(p, t, scroll, wgt) {
+  var c = p.c; c.save(); c.globalAlpha = Math.min(1, wgt);
+  [[0.9, 12, 96]].forEach(function (L, li) {
+    var span = L[2], off = md(scroll * L[0], span);
+    for (var x0 = -off - span; x0 < W + span; x0 += span) {
+      for (var k = 0; k <= span; k += 2) { var u = k / span * 2 - 1, yy = L[1] + Math.round((1 - u * u) * 7); p.r(x0 + k, yy, 2, 1, '#1a0a10'); }
+      for (var j = 1; j < 4; j++) {
+        var kk = j * span / 4, uu = kk / span * 2 - 1, ly = L[1] + Math.round((1 - uu * uu) * 7) + 4 + Math.round(Math.sin(t * 2 + j + x0) * 0.6);
+        chochin(p, Math.round(x0 + kk), ly, (j + li) % 3 ? '#ff2b4a' : '#ffffff', (j + li) % 3 ? '#ffd0a0' : '#ffe8c0');
+      }
+    }
+  });
+  c.restore();
+}
+function drawSakura(p, t, wgt) {
+  var n = Math.round(22 * wgt);
+  for (var i = 0; i < n; i++) {
+    var sp = 10 + hsh(i * 3.1) * 14, x = md(hsh(i) * 320 - t * sp * 1.4 + Math.sin(t * 1.5 + i) * 6, 320) - 30, y = md(hsh(i * 2.3) * 170 + t * sp, 170) - 14;
+    p.r(x, y, md(Math.floor(t * 5 + i), 3) ? 2 : 1, 1, i % 3 ? '#ffb0d8' : '#ff80c0');
+  }
+}
+/* a sleek maglev sliding along the skyway */
+function drawMaglev(p, x, y, t) {
+  var len = 150, c = p.c;
+  c.fillStyle = 'rgba(34,230,255,0.18)'; c.fillRect(Math.round(x - 4), y + 8, len + 18, 2);
+  p.r(x, y, len, 8, '#f0f4ff'); p.r(x, y + 6, len, 2, '#b8c0d8');
+  for (var k = 0; k < 10; k++) { p.r(x + k, y + 8 - Math.min(8, k + 2), 1, Math.min(8, k + 2), '#05010a'); }
+  p.r(x + 1, y + 1, 14, 4, '#f0f4ff'); p.r(x + 4, y + 2, 8, 2, '#0a1a30');
+  p.r(x + 12, y + 2, len - 14, 2, '#0a1a30'); for (var w = 16; w < len - 2; w += 4) p.r(x + w, y + 2, 2, 2, md(w + Math.floor(t * 2), 9) ? '#fff3c0' : '#22e6ff');
+  p.r(x + 6, y + 5, len - 6, 1, '#22e6ff'); for (var cz = 48; cz < len; cz += 48) p.r(x + cz, y, 1, 8, '#8a92a8');
+  p.r(x + 1, y + 4, 2, 1, '#fff3c0');
+}
+/* each area's way out to the link and the next area's way in */
+function drawGate(p, key, x, t, side, S) {
+  if (key === 'chicago') { bridgeHouse(p, x, t, side); return; }
+  if (key === 'neon') {
+    var acc = S && S.ground && S.ground.r1 ? cs(S.ground.r1) : '#ff2b4a';
+    torii(p, x, 56, 46, '#d01828', '#ff2b4a', '#12060a');
+    // a hanging plaque of made-up glyphs, lit in the colour of the area it belongs to
+    p.r(x - 4, G - 46, 9, 16, '#0d0220'); p.c.strokeStyle = acc; p.c.lineWidth = 1; p.c.strokeRect(x - 3.5, G - 45.5, 8, 15);
+    for (var cc = 0; cc < 2; cc++) for (var gy = 0; gy < 5; gy++) for (var gx = 0; gx < 3; gx++) if (glyphOn(side * 31 + cc + 7, gx, gy)) p.r(x - 1 + gx, G - 44 + cc * 7 + gy, 1, 1, '#ffffff');
+    // stone lanterns either side
+    [-30, 30].forEach(function (dx) {
+      var lx = x + dx; p.r(lx - 4, G - 3, 9, 3, '#3a3a4a'); p.r(lx - 1, G - 12, 3, 9, '#3a3a4a'); p.r(lx - 4, G - 19, 9, 7, '#2a2a3a');
+      p.r(lx - 2, G - 17, 5, 3, md(Math.floor(t * 5 + dx), 7) ? '#ffd27a' : '#ff9a3c'); p.tri(lx, G - 24, 6, 5, '#3a3a4a'); p.r(lx, G - 26, 1, 2, '#3a3a4a');
+    });
+  }
+}
 
 /* ---------- the riders you can pick ---------- */
 var NES_PAL = ['#7c7c7c', '#0000fc', '#0000bc', '#4428bc', '#940084', '#a80020', '#a81000', '#881400', '#503000', '#007800', '#006800', '#005800', '#004058', '#000000',
@@ -782,25 +1357,16 @@ function snapNes(c) {
   return best;
 }
 var RIDERS = [
-  { key: 'classic', name: 'Classic', about: 'Road bike in the kit that matches each look', theme: true, bike: 'road', head: 'aero' },
-  { key: 'tt', name: 'Time trialist', about: 'Skinsuit, teardrop helmet, disc wheel and aero bars', bike: 'tt', head: 'tt', pose: 'tt',
-    pal: { jersey: '#1f6feb', jersey2: '#ffffff', accent: '#ffd23f', shorts: '#1f6feb', skin: '#e0ac7e', skin2: '#b07a50', helmet: '#ffffff', helmet2: '#8a94aa', visor: '#ff9a2e', frame: '#1a1a1a', frame2: '#3a3a44', tire: '#000000', rim: '#4a4a54', disc: '#2a2a34', shoe: '#ffffff' } },
-  { key: 'mtb', name: 'Mountain biker', about: 'Baggy shorts, peaked helmet, knobby tyres and a backpack', bike: 'mtb', head: 'mtb', pose: 'upright', pack: true,
-    pal: { jersey: '#f28c28', jersey2: '#ffd8a0', accent: '#2a2a2a', shorts: '#4a6a3a', skin: '#8d5a3b', skin2: '#5e3a24', helmet: '#2a2a2a', helmet2: '#5a5a5a', frame: '#2f9f4f', frame2: '#1f6034', tire: '#1a1a1a', rim: '#6a6a6a', shoe: '#5a3a20', pack: '#c0392b', pack2: '#7a1a12' } },
-  { key: 'courier', name: 'City courier', about: 'Backwards cap, beard, messenger bag and a pink fixie', bike: 'fixie', head: 'capback', face: 'beard', bag: true,
-    pal: { jersey: '#2b2b2b', jersey2: '#5a5a5a', accent: '#e74c3c', shorts: '#2a4a7a', skin: '#f1c27d', skin2: '#c68642', cap: '#e74c3c', cap2: '#a03020', hair: '#5a3a1e', frame: '#ff4fa3', frame2: '#b83377', tire: '#101010', rim: '#ff4fa3', shoe: '#e8e8e8', bag: '#e0b84a', bag2: '#9a7a20', strap: '#101010' } },
-  { key: 'retro', name: 'Retro pro', about: 'Wool jersey with chest bands, cotton cap, moustache and a steel bike', bike: 'steel', head: 'casquette', face: 'moustache', stripes: true, socks: true,
-    pal: { jersey: '#c0392b', jersey2: '#ffffff', accent: '#1f3a8a', shorts: '#111111', skin: '#ffcc99', skin2: '#d9a066', cap: '#ffffff', cap2: '#1f3a8a', hair: '#3a2414', frame: '#2ab09a', frame2: '#178070', tire: '#202020', rim: '#d8d8d8', shoe: '#111111', sock: '#ffffff', bottle: '#e8e8e8' } },
-  { key: 'climber', name: 'Climber', about: 'Slim build, polka-dot jersey and a light white bike', bike: 'road', head: 'round', dots: true, slim: true,
-    pal: { jersey: '#ffffff', jersey2: '#e8e8e8', accent: '#e02020', shorts: '#1a1a1a', skin: '#f5d0b0', skin2: '#d09a78', helmet: '#e02020', helmet2: '#901010', frame: '#f4f4f4', frame2: '#bcbcbc', tire: '#101010', rim: '#e02020', shoe: '#ffffff' } },
-  { key: 'ponytail', name: 'Ponytail', about: 'Green kit, ponytail bouncing out of the helmet, purple bike', bike: 'road', head: 'round', hair: 'ponytail',
-    pal: { jersey: '#2ecc71', jersey2: '#b8f8c8', accent: '#ffffff', shorts: '#1a1a2a', skin: '#ffd5b8', skin2: '#e0a080', helmet: '#ffffff', helmet2: '#b0b0c0', hair: '#9a4a1a', frame: '#8e44ad', frame2: '#5e2d73', tire: '#101010', rim: '#dddddd', shoe: '#2ecc71' } },
-  { key: 'sprinter', name: 'Sprinter', about: 'Big legs and shoulders, rainbow-band jersey, black bike', bike: 'road', head: 'aero', build: 1, bands: true,
-    pal: { jersey: '#ffffff', jersey2: '#e0e0e0', accent: '#101010', shorts: '#101010', skin: '#6b4226', skin2: '#4a2c18', helmet: '#101010', helmet2: '#4a4a4a', frame: '#1a1a1a', frame2: '#3a3a3a', tire: '#000000', rim: '#f8c838', shoe: '#ffffff' } },
-  { key: 'robot', name: 'Robot', about: 'Chrome rider with a glowing visor and an orange frame', bike: 'road', head: 'robot',
-    pal: { jersey: '#c8d0dc', jersey2: '#ffffff', accent: '#ff3355', shorts: '#5a6270', skin: '#a0a8b4', skin2: '#6a7280', helmet: '#c8d0dc', helmet2: '#7a8290', eye: '#ff3355', frame: '#ff8c1a', frame2: '#b05e10', tire: '#1a1a1a', rim: '#c8d0dc', shoe: '#5a6270' } },
-  { key: 'hero', name: 'Caped hero', about: 'Mask, chest emblem and a cape that flaps harder on the intervals', bike: 'road', head: 'mask', cape: true, emblem: true,
-    pal: { jersey: '#2747c9', jersey2: '#6a86ff', accent: '#ffd23f', shorts: '#c0182a', skin: '#f0c49a', skin2: '#c8906a', helmet: '#2747c9', helmet2: '#1a2f8a', cape: '#d0182a', cape2: '#800c1a', frame: '#ffd23f', frame2: '#b8920a', tire: '#101010', rim: '#d8d8d8', shoe: '#c0182a' } }
+  { key: 'redteam', name: 'Red team', about: 'Red team kit with white bands, on a blue road bike', bike: 'road', head: 'aero', stripes: true,
+    pal: { jersey: '#d42a2a', jersey2: '#ffffff', accent: '#ffffff', shorts: '#141414', skin: '#f0c49a', skin2: '#c8906a', helmet: '#ffffff', helmet2: '#b0b0b8', frame: '#2a5a9a', frame2: '#16305a', tire: '#101010', rim: '#d8d8d8', shoe: '#ffffff' } },
+  { key: 'beard', name: 'Bearded rouleur', about: 'Orange and navy kit, red beard, green bike', bike: 'road', head: 'aero', face: 'beard',
+    pal: { jersey: '#f07020', jersey2: '#ffc890', accent: '#1f3a8a', shorts: '#1f3a8a', skin: '#ffd0a8', skin2: '#d89a70', hair: '#7a3a14', helmet: '#1f3a8a', helmet2: '#10204a', frame: '#30c080', frame2: '#18704a', tire: '#101010', rim: '#d8d8d8', shoe: '#1f3a8a' } },
+  { key: 'champ', name: 'National champ', about: 'White and red skinsuit on a black time trial bike with a disc wheel', bike: 'tt', head: 'tt', pose: 'tt', stripes: true,
+    pal: { jersey: '#ffffff', jersey2: '#e02020', accent: '#e02020', shorts: '#ffffff', skin: '#ffd5b8', skin2: '#e0a080', helmet: '#e02020', helmet2: '#901010', visor: '#ffd23f', frame: '#1a1a1e', frame2: '#40444c', tire: '#000000', rim: '#40444c', disc: '#1a1a1e', shoe: '#ffffff' } },
+  { key: 'sprinter', name: 'Sprinter', about: 'Big legs, rainbow-band jersey, gold bike', bike: 'road', head: 'aero', build: 1, bands: true,
+    pal: { jersey: '#ffffff', jersey2: '#e0e0e0', accent: '#101010', shorts: '#101010', skin: '#6b4226', skin2: '#4a2c18', helmet: '#101010', helmet2: '#4a4a4a', frame: '#f8c838', frame2: '#a88010', tire: '#000000', rim: '#101010', shoe: '#ffffff' } },
+  { key: 'goldbot', name: 'Gold bot', about: 'Gold robot with a blue visor, on a black bike', bike: 'road', head: 'robot',
+    pal: { jersey: '#e8b830', jersey2: '#fff0a0', accent: '#30a0ff', shorts: '#8a6a10', skin: '#c89a20', skin2: '#8a6a10', helmet: '#e8b830', helmet2: '#8a6a10', eye: '#30c8ff', frame: '#1a1a1a', frame2: '#3a3a3a', tire: '#000000', rim: '#3a3a3a', shoe: '#8a6a10' } }
 ];
 function riderSpec(key) { for (var i = 0; i < RIDERS.length; i++) if (RIDERS[i].key === key) return RIDERS[i]; return RIDERS[0]; }
 var riderColCache = {};
@@ -858,7 +1424,7 @@ function drawRider(p, C, phase, hard, done, t, R) {
   p.line(hipX + 1, hipY - 3, shX + 1, shY + 1, C.jersey2, 1);
   p.line(hipX - 2, hipY + 1, shX - 2, shY + 2, C.accent, 1);
   if (R.stripes) { bandAcross(p, hipX, hipY, shX, shY, 0.55, 3, C.jersey2); bandAcross(p, hipX, hipY, shX, shY, 0.72, 3, C.jersey2); }
-  if (R.bands) { var bc = ['#1f5fd8', '#e02020', '#101010', '#f8d020', '#20a040']; for (var bi = 0; bi < 5; bi++) bandAcross(p, hipX, hipY, shX, shY, 0.5 + bi * 0.07, 3, bc[bi]); }
+  if (R.bands) { var bc = R.bandCols || ['#1f5fd8', '#e02020', '#101010', '#f8d020', '#20a040']; for (var bi = 0; bi < 5; bi++) bandAcross(p, hipX, hipY, shX, shY, 0.5 + bi * 0.07, 3, bc[bi]); }
   if (R.dots) { var du = [[0.25, -1], [0.45, 1.5], [0.6, -1.5], [0.8, 1]]; for (var di = 0; di < du.length; di++) { var ddx = shX - hipX, ddy = shY - hipY; p.r(hipX + ddx * du[di][0] + du[di][1], hipY + ddy * du[di][0] + du[di][1] * 0.5, 2, 2, C.accent); } }
   if (R.emblem) { var ex0 = hipX + (shX - hipX) * 0.7, ey0 = hipY + (shY - hipY) * 0.7; p.r(ex0, ey0, 3, 3, C.accent); p.r(ex0 + 1, ey0 + 1, 1, 1, C.jersey); }
   p.r(hipX - 3, hipY - 1, 5, 4, C.shorts);
@@ -951,14 +1517,15 @@ function drawHead(p, C, R, hdX, hdY, hard, t) {
 
 /* ---------- the near layer, in front of the rider ---------- */
 var FG = { chicago: ['tuft', 'bollard', 'tuft', 'hydrant'], storm: ['tuft', 'fern', 'tuft', 'stone'], neon: ['pylon', 'tuft', 'pylon'] };
-function drawForeground(p, th, blocks, riderWorld, riderX, scroll, t, maxTZ, destX, done) {
+function drawForeground(p, th, blocks, riderWorld, riderX, scroll, t, maxTZ, destX, done, kx) {
+  kx = kx || 1;
   var kinds = FG[th.key] || FG.chicago, fs = scroll * 1.7, slot = 46;
   var first = Math.floor((fs - 30) / slot), last = first + Math.ceil(W / slot) + 2;
   for (var i = first; i <= last; i++) {
     var tall = !done && hsh(i * 5.3 + 1) > 0.93 && hsh((i - 1) * 5.3 + 1) <= 0.93 && hsh((i - 2) * 5.3 + 1) <= 0.93, x = Math.round(i * slot + hsh(i * 2.1) * 20 - fs);
     if (!tall && hsh(i * 3.7) > 0.55) continue;
     if (x < -20 || x > W + 20) continue;
-    var sc = sceneAt(blocks, riderWorld + x - riderX, maxTZ), S = sc.f > 0.5 && sc.b ? sc.b : sc.a, Gd = S.ground;
+    var sc = sceneAt(blocks, riderWorld + (x - riderX) * kx, maxTZ), S = sc.f > 0.5 && sc.b ? sc.b : sc.a, Gd = S.ground;
     var dark = th.glow ? hx('#05010f') : mix(Gd.edge, [0, 0, 0], 0.5), mid = th.glow ? hx('#140828') : mix(Gd.bandC || Gd.c, [0, 0, 0], 0.35), hi = th.glow ? Gd.edge : (Gd.band2 || Gd.hi || Gd.c);
     var by = STRIP;
     if (tall) {
@@ -984,6 +1551,125 @@ function drawForeground(p, th, blocks, riderWorld, riderX, scroll, t, maxTZ, des
     }
   }
 }
+/* ---------- Chicago's coach: chunky boxing-game style, 64x64, facing right ---------- */
+var COACHES = [
+  { key: 'sarge', name: 'Sarge', about: 'Flat-top drill sergeant in a red tracksuit, with a megaphone',
+    skin: '#c8804c', skin2: '#8a4a24', hair: '#2a1a10', top: '#c01020', top2: '#800810', pants: '#c01020', pants2: '#800810', shoe: '#ffffff',
+    trackStripe: '#ffffff', zip: '#ffffff', frame: '#1a1a1e', frame2: '#40444c', look: 'flattop', prop: 'megaphone', tags: true }
+];
+function coachSpec(key) { for (var i = 0; i < COACHES.length; i++) if (COACHES[i].key === key) return COACHES[i]; return COACHES[0]; }
+function fatWheel(p, cx, cy, r, ang, rim) {
+  p.ring(cx, cy, r, '#101010'); p.ring(cx, cy, r - 1, '#101010'); p.ring(cx, cy, r - 2, '#2a2a2a'); p.ring(cx, cy, r - 3, rim);
+  for (var s = 0; s < 4; s++) { var a = ang + s * Math.PI / 4; p.line(cx - Math.cos(a) * (r - 3), cy - Math.sin(a) * (r - 3), cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3), '#bcbcbc'); }
+  p.disc(cx, cy, 2, '#7c7c7c'); p.r(cx - 1, cy - 2, 1, 1, '#fcfcfc');
+  p.r(cx - r + 1, cy - 2, 1, 3, '#545454');
+}
+/* a limb: a thick line with a lighter top edge, so it reads as rounded */
+function limb(p, x0, y0, x1, y1, w, c, c2) {
+  p.line(x0, y0, x1, y1, c2, w); p.line(x0, y0 - 1, x1, y1 - 1, c, Math.max(1, w - 1));
+}
+var CAMO_DOTS = [[-6,-6],[3,-8],[-2,-1],[5,0],[-7,4],[1,5],[6,7],[-3,9],[2,-4],[-5,-10]];
+function camo(p, cx, cy, K, n) { for (var i = 0; i < (n || CAMO_DOTS.length); i++) { var d = CAMO_DOTS[i]; p.r(cx + d[0], cy + d[1], 3 + (i % 2), 2, i % 3 === 0 ? K.camo3 : (i % 3 === 1 ? K.camo2 : K.camo1)); } }
+function alongDots(p, x0, y0, x1, y1, K) { for (var i = 1; i < 4; i++) { var u = i / 4; p.r(Math.round(x0 + (x1 - x0) * u) - 1, Math.round(y0 + (y1 - y0) * u) - 1, 2, 2, i % 2 ? K.camo2 : K.camo3); } }
+function star6(p, x, y, col) { p.r(x, y - 1, 1, 3, col); p.r(x - 1, y, 3, 1, col); }
+function drawCoach2(p, K, phase, yell, t) {
+  var ay = 52, rx = 13, fx = 49, bbx = 30, bby = 52, cr = 5, wr = 10;
+  var bob = Math.round(Math.sin(phase * 2) * 0.7);
+  var hipX = 23, hipY = 33 + bob, shX = 33, shY = 16 + bob, hdX = 39, hdY = 8 + bob;
+  var pNear = [bbx + Math.cos(phase) * cr, bby + Math.sin(phase) * cr], pFar = [bbx - Math.cos(phase) * cr, bby - Math.sin(phase) * cr];
+  var legC = K.shorts ? K.skin : K.pants, legC2 = K.shorts ? K.skin2 : K.pants2;
+  // far leg
+  var kf = ik(hipX, hipY, pFar[0], pFar[1], 13, 12);
+  limb(p, hipX, hipY, kf[0], kf[1], 5, K.pants2, K.pants2); limb(p, kf[0], kf[1], pFar[0], pFar[1], 4, legC2, legC2);
+  p.r(pFar[0] - 3, pFar[1] - 1, 6, 3, '#101010');
+  // bike: fat cruiser, or the hot dog trike with its cart
+  fatWheel(p, rx, ay, wr, phase * 1.2, K.frame); fatWheel(p, fx, ay, wr, phase * 1.2, K.frame);
+  p.line(rx, ay, bbx, bby, K.frame2, 3); p.line(bbx, bby, 22, 35, K.frame, 4); p.line(22, 36, 42, 38, K.frame, 3); p.line(bbx, bby, 43, 40, K.frame, 3);
+  p.line(43, 36, fx, ay, K.frame2, 3); p.line(42, 37, 41, 27, K.frame2, 2); p.line(38, 27, 46, 27, '#545454', 2);
+  p.r(15, 31, 13, 4, '#3a2010'); p.r(15, 31, 13, 1, '#6a4020');
+  p.disc(bbx, bby, 3, '#545454');
+  if (K.cart) {
+    // cart box over the front wheel, with an umbrella
+    p.r(42, 30, 21, 15, '#fcfcfc'); p.r(42, 30, 21, 2, '#e01020'); p.r(42, 43, 21, 2, '#bcbcbc');
+    p.r(45, 34, 15, 6, '#f8b800'); p.r(46, 35, 13, 1, '#e01020'); p.ell(52, 37, 6, 1, '#c86a20'); p.r(47, 37, 10, 1, '#f8d020');
+    p.r(52, 6, 1, 24, '#7c7c7c');
+    for (var u = 0; u < 7; u++) p.r(38 + u * 3.3, 6 - Math.round(Math.sin((u + 0.5) / 7 * Math.PI) * 5), 4, 4 + Math.round(Math.sin((u + 0.5) / 7 * Math.PI) * 5), u % 2 ? '#f8d020' : '#e01020');
+  }
+  // near leg
+  var kn = ik(hipX, hipY, pNear[0], pNear[1], 13, 12);
+  limb(p, hipX, hipY, kn[0], kn[1], 6, K.pants, K.pants2); limb(p, kn[0], kn[1], pNear[0], pNear[1], 5, legC, legC2);
+  if (K.camoPants) { alongDots(p, hipX, hipY, kn[0], kn[1], K); if (!K.shorts) alongDots(p, kn[0], kn[1], pNear[0], pNear[1], K); }
+  if (K.trackStripe && !K.shorts) { p.line(hipX, hipY - 2, kn[0], kn[1] - 2, K.trackStripe, 1); p.line(kn[0], kn[1] - 2, pNear[0] - 1, pNear[1] - 3, K.trackStripe, 1); }
+  if (K.socks) { var sx0 = kn[0] + (pNear[0] - kn[0]) * 0.55, sy0 = kn[1] + (pNear[1] - kn[1]) * 0.55; p.line(sx0, sy0, pNear[0], pNear[1] - 1, '#ffffff', 4); p.line(sx0, sy0 + 1, sx0 + 1, sy0 + 2, '#e01020', 2); }
+  p.r(pNear[0] - 3, pNear[1] - 2, 7, 4, K.shoe); p.r(pNear[0] - 3, pNear[1] + 1, 7, 1, '#101010');
+  // torso: big barrel chest
+  var tw = K.slim ? 8 : 10, belly = K.belly ? 3 : 0;
+  p.ell(28, 24 + bob, tw, 12, K.top2); p.ell(29, 23 + bob, tw - 1, 11, K.top); p.ell(31 + belly, 29 + bob, 5 + belly, 6, K.top);
+  p.ell(24, 26 + bob, 3, 7, K.top2); p.ell(31, 16 + bob, 7, 4, K.top); p.r(26, 13 + bob, 10, 1, K.top2);
+  if (K.camoTop) camo(p, 29, 23 + bob, K);
+  if (K.sleeveless) { p.r(33, 11 + bob, 4, 4, K.skin); p.r(24, 12 + bob, 4, 3, K.skin); p.r(27, 13 + bob, 7, 2, K.top2); }
+  if (K.zip) { p.line(36, 14 + bob, 33, 34 + bob, K.zip, 1); p.r(24, 31 + bob, 14, 2, K.zip); }
+  if (K.stripes) for (var st = 0; st < 5; st++) p.r(21, 15 + st * 4 + bob, 17 + (st > 2 ? belly : 0), 2, K.stripes);
+  if (K.flag) { p.r(20, 20 + bob, 19, 2, '#ffffff'); p.r(20, 26 + bob, 19, 2, '#ffffff'); star6(p, 26, 23 + bob, '#e01020'); star6(p, 30, 23 + bob, '#e01020'); star6(p, 34, 23 + bob, '#e01020'); }
+  if (K.bib) { p.r(27, 21 + bob, 9, 7, '#ffffff'); p.text('26', 27, 22 + bob, '#101010'); }
+  if (K.cart) { p.r(26, 25 + bob, 9 + belly, 11, '#ffffff'); p.r(26, 25 + bob, 9 + belly, 1, '#c0c0c8'); }
+  if (K.tags) { p.line(36, 14 + bob, 34, 21 + bob, '#bcbcbc', 1); p.r(33, 21 + bob, 2, 3, '#fcfcfc'); }
+  if (!K.shorts) p.r(20, 33 + bob, 14, 3, '#101010'); else p.r(19, 32 + bob, 13, 4, K.pants);
+  // near arm on the bars, big fist
+  var armC = K.sleeveless ? K.skin : K.top, armC2 = K.sleeveless ? K.skin2 : K.top2;
+  limb(p, shX, shY + 2, 41, 25 + bob, 6, armC, armC2);
+  if (K.trackStripe) p.line(shX, shY, 41, 23 + bob, K.trackStripe, 1);
+  if (K.camoTop) alongDots(p, shX, shY + 2, 41, 25 + bob, K);
+  if (K.shortSleeve) { limb(p, shX + 4, shY + 4, 41, 25 + bob, 5, K.skin, K.skin2); }
+  limb(p, 41, 25 + bob, 44, 28, 5, K.skin, K.skin2);
+  p.disc(45, 28, 3, K.skin); p.r(44, 29, 3, 1, K.skin2);
+  // other arm: pumping, or out front with the prop when yelling
+  var hx0 = shX + 1, hy0 = shY, ex, ey, fxp, fyp;
+  if (yell) { ex = 46; ey = shY - 2; fxp = 54; fyp = shY - 7 + Math.round(Math.sin(t * 14) * 1.5); }
+  else { ex = 39; ey = shY + 8; fxp = 44; fyp = 27 + bob; }
+  limb(p, hx0, hy0, ex, ey, 6, armC, armC2); if (K.trackStripe) p.line(hx0, hy0 - 2, ex, ey - 2, K.trackStripe, 1); limb(p, ex, ey, fxp, fyp, 5, K.skin, K.skin2);
+  p.disc(fxp, fyp, 3, K.skin); p.r(fxp - 1, fyp + 1, 3, 1, K.skin2);
+  if (yell) {
+    if (K.prop === 'megaphone') { p.r(fxp - 2, fyp - 1, 4, 3, '#545454'); for (var mg = 0; mg < 7; mg++) p.r(fxp + 2 + mg, fyp - 1 - Math.floor(mg / 2), 1, 3 + Math.floor(mg / 2) * 2, mg === 6 ? '#fcfcfc' : (mg % 3 ? '#e01020' : '#f87858')); }
+    else if (K.prop === 'stopwatch') { p.disc(fxp + 1, fyp - 4, 3, '#bcbcbc'); p.disc(fxp + 1, fyp - 4, 2, '#fcfcfc'); p.r(fxp + 1, fyp - 6, 1, 2, '#101010'); p.r(fxp, fyp - 8, 2, 1, '#bcbcbc'); }
+    else if (K.prop === 'clipboard') { p.r(fxp - 1, fyp - 9, 8, 10, '#a87830'); p.r(fxp, fyp - 8, 6, 8, '#fcfcfc'); for (var cl = 0; cl < 3; cl++) p.r(fxp + 1, fyp - 6 + cl * 2, 4, 1, '#545454'); p.r(fxp + 2, fyp - 10, 3, 2, '#7c7c7c'); }
+    else if (K.prop === 'hotdog') { p.ell(fxp + 3, fyp - 3, 7, 2, '#f0c070'); p.ell(fxp + 3, fyp - 4, 7, 1, '#c84a20'); for (var m = 0; m < 5; m++) p.r(fxp - 2 + m * 2, fyp - 5 + (m % 2), 1, 1, '#f8d020'); p.r(fxp, fyp - 6, 2, 1, '#20a040'); }
+  }
+  // head: big jaw, heavy brow, small fierce eyes
+  var h = K;
+  p.r(hdX - 6, hdY - 4, 12, 12, h.skin); p.ell(hdX, hdY - 3, 6, 5, h.skin); p.r(hdX - 5, hdY + 6, 12, 4, h.skin);
+  p.r(hdX - 6, hdY + 4, 2, 5, h.skin2); p.r(hdX - 4, hdY + 9, 11, 1, h.skin2);
+  p.r(hdX - 5, hdY - 1, 3, 4, h.skin2); p.r(hdX - 5, hdY, 2, 2, h.skin); // ear
+  p.r(hdX + 5, hdY + 1, 3, 3, h.skin); p.r(hdX + 7, hdY + 3, 1, 1, h.skin2); // nose
+  if (h.prop === 'stopwatch' && h.key === 'tony') p.r(hdX + 6, hdY + 1, 2, 3, '#e05050');
+  // brow and eye
+  var angry = yell ? 1 : 0;
+  p.r(hdX + 1, hdY - 2 - angry, 6, 2, h.hair); if (angry) p.r(hdX + 5, hdY - 1, 2, 1, h.hair);
+  p.r(hdX + 2, hdY, 4, 2, '#fcfcfc'); p.r(hdX + 4 + (yell ? 1 : 0), hdY, 2, 2, '#101010');
+  // mouth
+  if (yell) {
+    var op = Math.floor(t * 8) % 2;
+    p.r(hdX + 1, hdY + 5, 7, 3 + op, '#5a0808'); p.r(hdX + 1, hdY + 5, 7, 1, '#fcfcfc'); p.r(hdX + 2, hdY + 7 + op, 5, 1, '#e05050');
+  } else { p.r(hdX + 2, hdY + 6, 6, 1, h.skin2); p.r(hdX + 7, hdY + 5, 1, 1, h.skin2); }
+  if (h.stache) { p.r(hdX + 1, hdY + 4, 8, 2, h.hair); p.r(hdX, hdY + 5, 2, 2, h.hair); }
+  if (h.beard) { p.r(hdX - 4, hdY + 5, 5, 5, h.hair); p.r(hdX - 4, hdY + 9, 12, 2, h.hair); if (!yell) p.r(hdX + 1, hdY + 8, 7, 2, h.hair); }
+  // hair and hats
+  switch (h.look) {
+    case 'flattop': p.r(hdX - 6, hdY - 9, 12, 5, h.hair); p.r(hdX - 6, hdY - 9, 12, 1, '#4a3420'); p.r(hdX - 6, hdY - 4, 2, 4, h.hair); break;
+    case 'flatcap': p.ell(hdX, hdY - 5, 7, 4, h.cap); p.r(hdX - 7, hdY - 5, 14, 2, h.cap); p.r(hdX + 4, hdY - 4, 6, 2, h.cap2); p.r(hdX - 6, hdY - 8, 8, 1, '#9a9aa0'); p.r(hdX - 7, hdY - 3, 3, 4, h.hair); break;
+    case 'visor': p.r(hdX - 6, hdY - 8, 11, 5, h.hair); p.r(hdX - 6, hdY - 5, 13, 2, h.cap); p.r(hdX + 3, hdY - 4, 7, 2, h.cap2);
+      var pt = Math.sin(t * 9) * 1.5; p.line(hdX - 6, hdY - 5, hdX - 12, hdY + 1 + pt, h.hair, 3); p.r(hdX - 7, hdY - 6, 2, 3, h.cap); break;
+    case 'mullet': p.r(hdX - 6, hdY - 9, 12, 6, h.hair); p.ell(hdX - 1, hdY - 8, 6, 2, h.hair); p.r(hdX - 8, hdY - 4, 4, 13, h.hair); p.r(hdX - 6, hdY - 5, 13, 2, h.band); break;
+    case 'paperhat': p.r(hdX - 6, hdY - 9, 12, 5, '#fcfcfc'); p.r(hdX - 6, hdY - 6, 12, 1, '#e01020'); p.r(hdX - 5, hdY - 11, 10, 2, '#fcfcfc'); p.r(hdX - 6, hdY - 4, 2, 3, h.hair); break;
+  }
+  // whistle on a cord, towel on the shoulders
+  if (h.towel) { p.r(25, 12 + bob, 14, 4, '#fcfcfc'); p.r(25, 13 + bob, 14, 1, '#e01020'); p.r(25, 12 + bob, 3, 12, '#fcfcfc'); p.r(25, 18 + bob, 3, 1, '#e01020'); }
+  else if (h.key !== 'hank') { p.line(hdX - 1, hdY + 10, 35, 20 + bob, '#bcbcbc', 1); p.r(34, 20 + bob, 3, 2, '#f8b800'); }
+  // sweat when it is close
+  if (yell && Math.floor(t * 3) % 2) { p.r(hdX - 8, hdY - 6, 1, 2, '#a4e4fc'); p.r(hdX - 9, hdY - 3, 1, 2, '#a4e4fc'); }
+}
+/* the coach is drawn at 64 px and shrunk, so he stands only a little taller than the rider */
+var COACH_PX = 46;
 
 /* ---------- the game ---------- */
 var KIND_COL = { warm: '#22c55e', hard: '#ef4444', easy: '#38bdf8', cool: '#a78bfa' };
@@ -993,14 +1679,16 @@ function Game(ctx, themeKey, opts) {
   this.img = ctx.createImageData(W, H);
   for (var i = 3; i < this.img.data.length; i += 4) this.img.data[i] = 255;
   this.buf = new Buf(); this.buf.d = this.img.data;
-  this.rider = new Sprite(48, 46); this.coach = new Sprite(54, 54);
+  this.rider = new Sprite(48, 46); this.coachBig = new Sprite(64, 64); this.coach = new Sprite(COACH_PX, COACH_PX);
   this.pxPerSec = opts.pxPerSec || 24; this.maxTZ = opts.maxTZ || 3 * W; this.strip = opts.strip !== false;
   this.phase = 0; this.coachPhase = 0; this.lastAnim = null;
-  this.scroll = 0; this.cam = 0; this.lastT = null; this.worldRate = 0;
-  this.riderKey = opts.rider || 'classic';
+  this.scroll = 0; this.cam = 0; this.lastT = null; this.worldRate = 0; this.kx = 0;
+  this.riderKey = opts.rider || 'redteam';
+  this.coachKey = opts.coach || 'sarge';
   this.setTheme(themeKey);
 }
 Game.prototype.setRider = function (key) { this.riderKey = key; };
+Game.prototype.setCoach = function (key) { this.coachKey = key; };
 Game.prototype.setTheme = function (key) {
   this.theme = THEMES.filter(function (t) { return t.key === key; })[0] || THEMES[0];
   if (this.steps) this.setSession(this.steps);
@@ -1018,6 +1706,7 @@ Game.prototype.setSession = function (steps) {
     }
     acc += s;
   }
+  blocks.link = th.link || null;
   this.blocks = blocks; this.session = acc; this.worldEnd = acc * this.pxPerSec;
 };
 /* state: {t: session seconds done, anim: clock seconds, gap: 0 caught .. 1 far, cadence: rpm, under: bool} */
@@ -1045,8 +1734,12 @@ Game.prototype.draw = function (state) {
   if (this.lastAnim !== null && this.cam > 0 && this.cam < 0.5 && target === 0) this.cam = 0;
   this.scroll += this.cam * dt;
   var scroll = this.scroll;
+  // world px per screen px, so scene changes and gates slide with the road, not slower than it
+  if (!this.kx) this.kx = this.pxPerSec / 57;
+  if (this.cam > 8 && this.worldRate > 0) { var kt = Math.max(0.15, Math.min(4, this.worldRate / this.cam)); this.kx += (kt - this.kx) * Math.min(1, dt * 0.8); }
+  var kx = this.kx;
 
-  drawBackground(this.buf, th, this.blocks, riderWorld, riderX, t, this.maxTZ, scroll);
+  drawBackground(this.buf, th, this.blocks, riderWorld, riderX, t, this.maxTZ, scroll, kx);
   if (here.a.rainbow || (here.b && here.b.rainbow)) this.rainbow(here);
   ctx.putImageData(this.img, 0, 0);
 
@@ -1061,27 +1754,49 @@ Game.prototype.draw = function (state) {
     for (var v = -12; v <= 12; v++) { var x0 = 128 + (v * 32 - off * 1.33) * 0.55, x1 = 128 + (v * 32 - off * 1.33) * 2.2; p.line(x0, G + 1, x1, STRIP + 4, gc); }
     ctx.restore();
   }
+  // flying traffic and the hologram over the neon city
+  var trW = (here.a.traffic ? 1 - here.f : 0) + (here.b && here.b.traffic ? here.f : 0);
+  if (trW > 0.05) drawTraffic(p, t, scroll, trW);
+  var hoW = (here.a.holo ? 1 - here.f : 0) + (here.b && here.b.holo ? here.f : 0);
+  if (hoW > 0.05) drawKoi(p, t, hoW);
+  var laW = (here.a.lanterns ? 1 - here.f : 0) + (here.b && here.b.lanterns ? here.f : 0);
+  if (laW > 0.05) drawLanterns(p, t, scroll, laW);
+  if (here.a.boats || (here.b && here.b.boats)) { var bw = linkW(here, th.link); if (bw > 0.5) drawBoat(p, Math.round(md(t * 9 - scroll * 0.45, 520) - 100), t); }
+  if (main.maglev) drawMaglev(p, W + 40 - ((t * 150) % 900), G - 50, t);
   // L train passing overhead
   if (main.train) drawTrain(p, W + 30 - ((t * 110) % 640));
 
   // how far ahead the finish is on screen: seconds left at the current pace, times the camera speed
-  var wr = this.worldRate || this.pxPerSec, destX = riderX + (this.worldEnd - riderWorld) / wr * Math.max(this.cam, 1);
+  var destX = riderX + (this.worldEnd - riderWorld) / kx;
   if (done) destX = this.destX === undefined ? riderX : this.destX - this.cam * dt;
   this.destX = destX;
   // props on the far edge of the road slide at the far edge's speed; each takes its scene from where it stands
   var pScroll = scroll * rowSpeed(G), slot = 26, first = Math.floor((pScroll - 40) / slot), last = first + Math.ceil(W / slot) + 4;
+  // the link's railing runs along the far edge of the road while it shows
+  if (th.link && th.link.rail) drawLinkRail(p, this.blocks, riderWorld, riderX, kx, pScroll, th.link, this.maxTZ);
   for (var i = first; i <= last; i++) {
-    if (hsh(i + 3) > 0.7) continue;
     var sx = Math.round(i * slot + Math.floor(hsh(i) * 12) - pScroll);
     if (sx < -40 || sx > W + 40 || sx > destX - 40) continue;
-    var dwx = riderWorld + sx - riderX;
+    var dwx = riderWorld + (sx - riderX) * kx;
     if (dwx < 0) continue;
     var sc = sceneAt(this.blocks, dwx, this.maxTZ), S = (sc.b && hsh(i * 1.7) < sc.f) ? sc.b : sc.a;
     if (!S.decor || !S.decor.length) continue;
+    if (!S.every && hsh(i + 3) > 1 - (S.sparse || 0.3)) continue;
     var type = S.decor[Math.floor(hsh(i + 7) * S.decor.length)];
-    if (ANIM[type]) { if (type === 'wheel' && i % 5) continue; ANIM[type](p, sx, t, S.dp); continue; }
+    if ((type === 'wheel' || (DECOR[type] && DECOR[type].rare)) && i % 5) continue;
+    if (ANIM[type]) { ANIM[type](p, sx, t, S.dp); continue; }
     var spr = decorSprite(type, S.dp, th.key + S.name, th.mode === 'nes' ? '#000000' : (th.glow ? null : cs(th.outline)), false);
     spr.blit(ctx, sx - spr.w / 2, G + 1 - spr.h + 1);
+  }
+  // each area's way out to the link, and the next area's way in
+  if (th.link && this.blocks.length > 1) {
+    for (var bk = 0; bk < this.blocks.length - 1; bk++) {
+      var bz = this.blocks[bk].end, tzk = zoneTZ(this.blocks, bk, this.maxTZ);
+      for (var side = 0; side < 2; side++) {
+        var gwx = bz + (side ? 0.4 : -0.4) * tzk, gsx = Math.round(riderX + (gwx - riderWorld) / kx);
+        if (gsx > -50 && gsx < W + 50 && gsx < destX - 30) drawGate(p, th.key, gsx, t, side, side ? this.blocks[bk + 1].scene : this.blocks[bk].scene);
+      }
+    }
   }
   drawDest(p, th.dest, Math.round(destX), t, done);
 
@@ -1093,9 +1808,10 @@ Game.prototype.draw = function (state) {
     if (th.chaser === 'coach') {
       this.coachPhase += dt * (1.6 + near * 1.4) * Math.PI * 2;
       var yell = gap < 0.6;
-      this.coach.clear(); drawCoach(this.coach.p, this.coachPhase, yell, t); this.coach.outline('#000000');
-      this.coach.blit(ctx, chX - 27, G + 13 - 54);
-      if (yell && Math.floor(t * 2) % 3 !== 2) bubble(p, chX + 6, G - 62, gap < 0.3 ? 'FASTER!' : 'GO!');
+      this.coachBig.clear(); drawCoach2(this.coachBig.p, coachSpec(this.coachKey), this.coachPhase, yell, t);
+      this.coach.shrinkFrom(this.coachBig); this.coach.outline('#000000');
+      this.coach.blit(ctx, chX - COACH_PX / 2, G + 10 - COACH_PX);
+      if (yell && Math.floor(t * 2) % 3 !== 2) bubble(p, chX + 6, G - COACH_PX - 14, gap < 0.3 ? 'FASTER!' : 'GO!');
     } else if (th.chaser === 'storm') drawStorm(p, chX, t, near);
     else drawHover(p, chX, t, near);
   }
@@ -1107,12 +1823,15 @@ Game.prototype.draw = function (state) {
   this.rider.outline(th.outline, th.glow);
   this.rider.blit(ctx, riderX - 24, G + 12 - 46);
   // the near layer: things right by the camera rush past in front of the rider
-  drawForeground(p, th, this.blocks, riderWorld, riderX, scroll, t, this.maxTZ, destX, done);
+  drawForeground(p, th, this.blocks, riderWorld, riderX, scroll, t, this.maxTZ, destX, done, kx);
   if (hard && state.under) { for (var sl = 0; sl < 4; sl++) p.r(riderX - 34 - ((t * 60 + sl * 9) % 20), G - 10 - sl * 6, 6, 1, 'rgba(255,255,255,0.6)'); }
 
+  var skW = (here.a.sakura ? 1 - here.f : 0) + (here.b && here.b.sakura ? here.f : 0);
+  if (skW > 0.05) drawSakura(p, t, skW);
   // weather
   var rainW = (here.a.rain ? 1 - here.f : 0) + (here.b && here.b.rain ? here.f : 0);
-  if (rainW > 0.05) for (var r = 0; r < Math.round(70 * rainW); r++) {
+  var rainN = (here.a.rain && here.a.rainN) || (here.b && here.b.rain && here.b.rainN) || 70;
+  if (rainW > 0.05) for (var r = 0; r < Math.round(rainN * rainW); r++) {
     var rx = (hsh(r) * 300 - t * 70 * (0.8 + hsh(r + 3))) % 300; if (rx < 0) rx += 300;
     var ry = (hsh(r + 9) * 140 + t * 150 * (0.9 + hsh(r + 1) * 0.3)) % (STRIP - 4);
     p.line(rx, ry, rx - 2, ry + 5, 'rgba(170,200,255,0.65)');
@@ -1162,9 +1881,24 @@ function riderCard(ctx, riderKey, themeKey, state) {
   spr.blit(ctx, Math.round(w / 2 - 24), h - 8 + 12 - 46);
 }
 
+/* the coach on a strip of ground, for a picker */
+function coachCard(ctx, coachKey, state) {
+  var th = THEMES[0], w = ctx.canvas.width, h = ctx.canvas.height, p = new P(ctx), S = th.scenes.warm[0], sky = S.sky;
+  ctx.clearRect(0, 0, w, h);
+  for (var y = 0; y < h - 8; y++) p.r(0, y, w, 1, sky[Math.min(sky.length - 1, Math.floor(y / (h - 8) * sky.length))]);
+  var off = Math.floor(state.scroll || 0);
+  for (var gy = h - 8; gy < h; gy++) for (var x = 0; x < w; x++) { var c = groundAt(S.ground, x + off * rowSpeed(G + gy - (h - 8)), G + gy - (h - 8), x, state.t || 0); if (c) p.r(x, gy, 1, 1, c); }
+  if (!coachCard.spr) { coachCard.big = new Sprite(64, 64); coachCard.spr = new Sprite(COACH_PX, COACH_PX); }
+  var spr = coachCard.spr; coachCard.big.clear(); drawCoach2(coachCard.big.p, coachSpec(coachKey), state.phase || 0, !!state.yell, state.t || 0);
+  spr.shrinkFrom(coachCard.big); spr.outline('#000000');
+  spr.blit(ctx, Math.round(w / 2 - COACH_PX / 2), h - 8 + 10 - COACH_PX);
+  if (state.yell && state.bubble) bubble(p, Math.round(w / 2 - 22), 2, state.bubble);
+}
+
 root.BikeGame = {
   W: W, H: H, THEMES: THEMES, RIDERS: RIDERS.map(function (r) { return { key: r.key, name: r.name, about: r.about }; }),
-  riderCard: riderCard,
+  riderCard: riderCard, coachCard: coachCard,
+  COACHES: COACHES.map(function (c) { return { key: c.key, name: c.name, about: c.about }; }),
   create: function (ctx, themeKey, opts) { return new Game(ctx, themeKey, opts); },
   setCanvasFactory: function (f) { makeCanvas = f; }
 };

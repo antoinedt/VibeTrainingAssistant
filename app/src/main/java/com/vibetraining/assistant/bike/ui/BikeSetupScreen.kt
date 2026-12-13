@@ -159,7 +159,7 @@ fun BikeSetupScreen(
                         }
                         Text("Rider", fontWeight = FontWeight.SemiBold)
                         RiderPreview(
-                            rider = s?.rider ?: "classic",
+                            rider = s?.rider ?: BikeRiders.DEFAULT,
                             theme = s?.theme ?: "chicago",
                             modifier = Modifier.width(192.dp).aspectRatio(96f / 52f),
                         )

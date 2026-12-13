@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.vibetraining.assistant.bike.BikeDevices
+import com.vibetraining.assistant.bike.data.BikeRiders
 import com.vibetraining.assistant.bike.data.BikeSettings
 import com.vibetraining.assistant.bike.session.BlockKind
 import com.vibetraining.assistant.bike.session.IndoorRideEngine
@@ -25,7 +26,7 @@ fun BikeSection(onBack: () -> Unit) {
     var page by remember { mutableStateOf(Page.Setup) }
     var engine by remember { mutableStateOf<IndoorRideEngine?>(null) }
     var theme by remember { mutableStateOf("chicago") }
-    var rider by remember { mutableStateOf("classic") }
+    var rider by remember { mutableStateOf(BikeRiders.DEFAULT) }
     var steps by remember { mutableStateOf(emptyList<GameStep>()) }
 
     fun start(w: Workout, s: BikeSettings) {
