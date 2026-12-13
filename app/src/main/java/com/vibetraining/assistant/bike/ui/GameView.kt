@@ -76,33 +76,3 @@ fun GameView(
         onDispose { web?.destroy(); web = null }
     }
 }
-
-/** A small looping picture of one rider pedalling, for the rider picker. */
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun RiderPreview(rider: String, theme: String, modifier: Modifier = Modifier) {
-    var ready by remember { mutableStateOf(false) }
-    var web by remember { mutableStateOf<WebView?>(null) }
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            WebView(ctx).apply {
-                settings.javaScriptEnabled = true
-                setBackgroundColor(Color.BLACK)
-                isVerticalScrollBarEnabled = false
-                isHorizontalScrollBarEnabled = false
-                webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView?, url: String?) { ready = true }
-                }
-                loadUrl("file:///android_asset/game/rider.html")
-                web = this
-            }
-        },
-    )
-    LaunchedEffect(ready, rider, theme) {
-        if (ready) web?.evaluateJavascript("vibeRider.show(${JSONObject.quote(rider)}, ${JSONObject.quote(theme)})", null)
-    }
-    DisposableEffect(Unit) {
-        onDispose { web?.destroy(); web = null }
-    }
-}
