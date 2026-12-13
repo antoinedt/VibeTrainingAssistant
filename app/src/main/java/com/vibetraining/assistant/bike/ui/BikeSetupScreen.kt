@@ -2,7 +2,20 @@ package com.vibetraining.assistant.bike.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import android.graphics.BitmapFactory
+import com.vibetraining.assistant.bike.data.CustomWorkouts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,8 +23,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +83,9 @@ fun BikeSetupScreen(
     onScanTrainer: () -> Unit,
     onScanHr: () -> Unit,
     onScanClick: () -> Unit,
+    selectedId: String?,
+    onSelect: (Workout) -> Unit,
+    onOpen: (Workout, Int) -> Unit,
     onStart: (Workout, BikeSettings) -> Unit,
 ) {
     val context = LocalContext.current
@@ -93,8 +106,10 @@ fun BikeSetupScreen(
     val planSessions = remember {
         ChicagoBikeSessions.fromPlan().filter { (it.id.removePrefix("chicago-w").toIntOrNull() ?: 0) >= thisWeek }
     }
-    var selected by remember { mutableStateOf<Workout?>(null) }
-    LaunchedEffect(planSessions) { if (selected == null) selected = planSessions.firstOrNull() ?: WorkoutLibrary.all.first() }
+    val custom by CustomWorkouts.all.collectAsState()
+    val selected = (planSessions + custom + WorkoutLibrary.all).firstOrNull { it.id == selectedId }
+        ?: planSessions.firstOrNull() ?: WorkoutLibrary.all.first()
+    val openDetail = { w: Workout -> onOpen(w, settings?.ftp ?: 200) }
 
     Scaffold(
         topBar = {
@@ -105,11 +120,11 @@ fun BikeSetupScreen(
         },
         bottomBar = {
             val s = settings
-            val w = selected
+            val w: Workout? = selected
             Button(
                 onClick = { if (s != null && w != null) onStart(w, s) },
                 enabled = s != null && w != null,
-                modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(56.dp),
             ) { Text(if (w == null) "Pick a workout" else "Start: ${w.name.substringBefore(":")} · ${w.totalSeconds / 60} min") }
         },
     ) { pad ->
@@ -151,23 +166,21 @@ fun BikeSetupScreen(
                             else "You hold the watts by shifting. Drop under target on a hard interval and the chaser closes in.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        val themeKey = s?.theme ?: "chicago"
+                        val riderKey = s?.rider ?: BikeRiders.DEFAULT
                         Text("Game look", fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            BikeThemes.all.forEach { (key, label) ->
-                                FilterChip(s?.theme == key, { scope.launch { store.saveTheme(key) } }, { Text(if (key == "chicago") "Chicago" else label) })
-                            }
-                        }
-                        Text("Rider", fontWeight = FontWeight.SemiBold)
-                        RiderPreview(
-                            rider = s?.rider ?: BikeRiders.DEFAULT,
-                            theme = s?.theme ?: "chicago",
-                            modifier = Modifier.width(192.dp).aspectRatio(96f / 52f),
+                        PickerDropdown(
+                            options = BikeThemes.all,
+                            selectedKey = themeKey,
+                            onPick = { key -> scope.launch { store.saveTheme(key) } },
                         )
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            BikeRiders.all.forEach { (key, label) ->
-                                FilterChip(s?.rider == key, { scope.launch { store.saveRider(key) } }, { Text(label) })
-                            }
-                        }
+                        Text("Rider", fontWeight = FontWeight.SemiBold)
+                        PickerDropdown(
+                            options = BikeRiders.all,
+                            selectedKey = riderKey,
+                            onPick = { key -> scope.launch { store.saveRider(key) } },
+                        )
+                        ScenePreview(theme = themeKey, rider = riderKey, modifier = Modifier.fillMaxWidth().aspectRatio(256f / 136f))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Garmin Connect", fontWeight = FontWeight.SemiBold)
@@ -186,12 +199,22 @@ fun BikeSetupScreen(
                 item { Text("Chicago plan, Tuesday sessions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
                 items(planSessions, key = { it.id }) { w ->
                     val wk = w.id.removePrefix("chicago-w").toIntOrNull()
-                    WorkoutRow(w, if (wk == thisWeek) "This week" else null, selected?.id == w.id) { selected = w }
+                    WorkoutRow(w, if (wk == thisWeek) "This week" else null, selected.id == w.id, { onSelect(w) }, { openDetail(w) })
                 }
             }
+            if (custom.isNotEmpty()) {
+                item { Text("My workouts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+                items(custom, key = { it.id }) { w -> WorkoutRow(w, null, selected.id == w.id, { onSelect(w) }, { openDetail(w) }) }
+            }
             item { Text("Workouts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
-            items(WorkoutLibrary.all, key = { it.id }) { w -> WorkoutRow(w, null, selected?.id == w.id) { selected = w } }
-            item { Spacer(Modifier.height(8.dp)) }
+            items(WorkoutLibrary.all, key = { it.id }) { w -> WorkoutRow(w, null, selected.id == w.id, { onSelect(w) }, { openDetail(w) }) }
+            item {
+                Text(
+                    "Long press a session to see its blocks, change them and save your own version.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
         }
     }
 
@@ -235,10 +258,55 @@ private fun DeviceRow(label: String, status: String, onConnect: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WorkoutRow(w: Workout, badge: String?, selected: Boolean, onClick: () -> Unit) {
+private fun PickerDropdown(options: List<Pair<String, String>>, selectedKey: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = options.firstOrNull { it.first == selectedKey }?.second ?: options.first().second
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
+        OutlinedTextField(
+            value = label,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (key, text) ->
+                DropdownMenuItem(
+                    text = { Text(text, fontWeight = if (key == selectedKey) FontWeight.SemiBold else null) },
+                    onClick = { open = false; onPick(key) },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
+            }
+        }
+    }
+}
+
+/** A still frame of the chosen look with the chosen rider and chaser, drawn from the real game ahead of time. */
+@Composable
+private fun ScenePreview(theme: String, rider: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val bmp: ImageBitmap? = remember(theme, rider) {
+        runCatching {
+            context.assets.open("game/preview/${theme}_${rider}.png").use { BitmapFactory.decodeStream(it).asImageBitmap() }
+        }.getOrNull()
+    }
+    if (bmp != null) Image(
+        bitmap = bmp,
+        contentDescription = "Preview of the game look with your rider",
+        filterQuality = FilterQuality.None,
+        contentScale = ContentScale.FillBounds,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WorkoutRow(w: Workout, badge: String?, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     Card(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
         colors = if (selected) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors(),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
