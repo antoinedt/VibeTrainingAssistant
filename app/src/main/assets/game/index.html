@@ -12,7 +12,7 @@
   var st = { t: 0, gap: 1, under: false, cadence: 0, running: false, at: performance.now() };
   window.vibe = {
     init: function (theme, steps, rider) {
-      game = BikeGame.create(ctx, theme, { pxPerSec: 24, rider: rider || 'classic' });
+      game = BikeGame.create(ctx, theme, { pxPerSec: 24, rider: rider || 'redteam' });
       game.setSession(steps);
     },
     setTheme: function (theme) { if (game) game.setTheme(theme); },

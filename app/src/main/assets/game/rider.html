@@ -7,7 +7,7 @@
 /* Rider picker preview: one rider pedalling, switching between the easy and the hard position. */
 (function () {
   var ctx = document.getElementById('c').getContext('2d');
-  var rider = 'classic', theme = 'chicago', t = 0, phase = 0, scroll = 0, last = performance.now();
+  var rider = 'redteam', theme = 'chicago', t = 0, phase = 0, scroll = 0, last = performance.now();
   window.vibeRider = { show: function (r, th) { rider = r; theme = th; } };
   function frame(now) {
     requestAnimationFrame(frame);
