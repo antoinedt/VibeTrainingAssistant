@@ -89,6 +89,41 @@ object ChicagoPlan {
     fun daysToRace(today: LocalDate = LocalDate.now()): Long =
         ChronoUnit.DAYS.between(today, RACE_DAY).coerceAtLeast(0)
 
+    /**
+     * What the plan has for one day, following the typical week: Mon easy, Tue indoor bike
+     * (weeks 1-16), Wed easy or the run workout (from week 17), Thu rest, Fri long run,
+     * Sat easy bike, Sun easy. A 3-run week drops Monday's run. Empty outside the plan.
+     */
+    fun dayPlan(date: LocalDate, weeks: List<PlanWeek> = bundled): List<PlannedItem> {
+        if (date == RACE_DAY) return listOf(PlannedItem(PlannedItem.RACE, "Chicago Marathon", "42.2 km"))
+        val week = weeks.firstOrNull { !date.isBefore(it.start) && !date.isAfter(it.end) } ?: return emptyList()
+        val bikeHard = week.hard.startsWith("Bike", ignoreCase = true)
+        val runWorkout = week.hard.startsWith("Run", ignoreCase = true)
+        val easyCount = (week.runs - 1).coerceAtLeast(1)
+        val easyKm = ((week.km - week.longKm) / easyCount).coerceAtLeast(0.0)
+        fun kmText(v: Double) = if (v <= 0) "" else "about ${Math.round(v)} km"
+        val easy = PlannedItem(PlannedItem.RUN, "Easy run", kmText(easyKm))
+        val rec = if (week.recovery) " (lighter week)" else ""
+        return when (date.dayOfWeek) {
+            DayOfWeek.MONDAY -> if (week.runs >= 4) listOf(easy) else emptyList()
+            DayOfWeek.TUESDAY -> if (bikeHard) listOf(
+                PlannedItem(PlannedItem.BIKE, "Indoor bike$rec", week.hard.removePrefix("Bike:").trim())
+            ) else emptyList()
+            DayOfWeek.WEDNESDAY -> if (runWorkout) listOf(
+                PlannedItem(PlannedItem.RUN, "Run workout$rec", week.hard.substringAfter(":").trim())
+            ) else listOf(easy)
+            DayOfWeek.THURSDAY -> emptyList()
+            DayOfWeek.FRIDAY -> listOf(PlannedItem(PlannedItem.RUN, "Long run$rec", kmText(week.longKm).removePrefix("about ")))
+            DayOfWeek.SATURDAY -> listOf(
+                if (!bikeHard && !runWorkout && week.hard.isNotBlank())
+                    PlannedItem(PlannedItem.RUN, week.hard, "")
+                else PlannedItem(PlannedItem.BIKE, "Easy bike", "optional")
+            )
+            DayOfWeek.SUNDAY -> listOf(easy)
+            else -> emptyList()
+        }
+    }
+
     /** Parses `chicago_plan.json`; null when absent or malformed (bundled plan is used). */
     fun parse(text: String?): List<PlanWeek>? = runCatching {
         if (text.isNullOrBlank()) return null
@@ -109,6 +144,15 @@ object ChicagoPlan {
             )
         }.sortedBy { it.n }.takeIf { it.isNotEmpty() }
     }.getOrNull()
+}
+
+/** One planned item on a day of the Chicago plan. */
+data class PlannedItem(val kind: String, val title: String, val detail: String) {
+    companion object {
+        const val RUN = "run"
+        const val BIKE = "bike"
+        const val RACE = "race"
+    }
 }
 
 /** Session kinds. A check-in's type overrides the automatic guess. */
