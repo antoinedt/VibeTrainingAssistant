@@ -29,6 +29,13 @@ object BikeThemes {
         "chicago" to "Chicago coach chase",
         "storm" to "Storm Valley",
         "neon" to "Neon city",
+        "nyc" to "New York",
+        "montreal" to "Montréal",
+        "london" to "London",
+        "paris" to "Paris",
+        "berlin" to "Berlin",
+        "tokyo" to "Tokyo",
+        "boston" to "Boston",
     )
     fun label(key: String) = all.firstOrNull { it.first == key }?.second ?: all.first().second
 }
