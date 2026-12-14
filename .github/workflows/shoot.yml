@@ -1,0 +1,30 @@
+name: Art mockup screenshots
+# Side branch only: renders the art direction mockups with headless Chrome
+# and commits the PNGs back. Not meant for main.
+on:
+  push:
+    branches: ['art-mockups']
+    paths: ['html/**', '.github/workflows/shoot.yml']
+permissions:
+  contents: write
+jobs:
+  shoot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render
+        run: |
+          mkdir -p shots
+          for f in html/*.html; do
+            n=$(basename "$f" .html)
+            google-chrome --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=1.5 \
+              --virtual-time-budget=4000 --window-size=1696,1030 --screenshot="shots/$n.png" "file://$PWD/$f"
+          done
+          ls -la shots
+      - name: Commit
+        run: |
+          git config user.name art-mockups
+          git config user.email art-mockups@users.noreply.github.com
+          git add -f shots
+          git commit -m "mockup shots [skip ci]" || exit 0
+          git push origin HEAD:art-mockups
