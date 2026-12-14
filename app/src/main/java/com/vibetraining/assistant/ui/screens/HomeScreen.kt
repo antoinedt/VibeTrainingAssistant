@@ -7,13 +7,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DirectionsBike
-import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,10 +32,9 @@ import com.vibetraining.assistant.ui.theme.Lake
 @Composable
 fun HomeScreen(
     onCalendar: () -> Unit,
-    onTraining: () -> Unit,
     onCompare: () -> Unit,
     onGym: () -> Unit,
-    onChicago: () -> Unit,
+    onArchive: () -> Unit,
     onBike: () -> Unit,
     onSettings: () -> Unit
 ) {
@@ -46,7 +44,7 @@ fun HomeScreen(
     // "still loading" apart from "loaded but empty" (which means → Settings).
     val prefs by prefsManager.preferences.collectAsState(initial = null)
 
-    // Strava sync now lives in the Training Log (a manual button next to
+    // Strava sync now lives in Log Chicago 26 (Archive) (a manual button next to
     // "End week"), so Home no longer syncs. It only steers a first-run user to
     // Settings when Strava credentials haven't been entered yet.
     LaunchedEffect(prefs?.stravaClientId, prefs?.stravaClientSecret) {
@@ -97,11 +95,10 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 MainButton("Calendar", "Everything done · what's planned", Icons.Rounded.CalendarMonth, Lake.Blue, onCalendar)
-                MainButton("Chicago 2027", "Winter base · Dec–May", Icons.Rounded.Flag, Lake.Run, onChicago)
                 MainButton("Indoor bike", "Interval sessions · side-scroller", Icons.Rounded.DirectionsBike, Lake.Ride, onBike)
-                MainButton("Training Log", "Berlin W1–W26", Icons.Rounded.DirectionsRun, Lake.Run, onTraining)
                 MainButton("Compare", "Montréal · Chicago · Berlin", Icons.Rounded.BarChart, Lake.Blue, onCompare)
                 MainButton("Gym", "VibeGym sessions and workouts", Icons.Rounded.FitnessCenter, Lake.Gym, onGym)
+                MainButton("Archive", "Log Chicago 26", Icons.Rounded.Archive, Lake.Blue, onArchive)
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -110,7 +107,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun MainButton(
+internal fun MainButton(
     label: String,
     description: String,
     icon: ImageVector,

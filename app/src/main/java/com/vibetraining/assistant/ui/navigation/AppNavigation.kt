@@ -7,7 +7,7 @@ import androidx.navigation.compose.rememberNavController
 import com.vibetraining.assistant.bike.ui.BikeSection
 import com.vibetraining.assistant.gym.GymScreen
 import com.vibetraining.assistant.ui.screens.ActivityCalendarScreen
-import com.vibetraining.assistant.ui.screens.ChicagoScreen
+import com.vibetraining.assistant.ui.screens.ArchiveScreen
 import com.vibetraining.assistant.ui.screens.CompareScreen
 import com.vibetraining.assistant.ui.screens.HomeScreen
 import com.vibetraining.assistant.ui.screens.SettingsScreen
@@ -19,7 +19,7 @@ sealed class Screen(val route: String) {
     object Compare : Screen("compare")
     object Settings : Screen("settings")
     object Gym : Screen("gym")
-    object Chicago : Screen("chicago")
+    object Archive : Screen("archive")
     object Bike : Screen("bike")
     object Calendar : Screen("calendar")
 }
@@ -31,10 +31,9 @@ fun AppNavigation() {
         composable(Screen.Home.route) {
             HomeScreen(
                 onCalendar = { navController.navigate(Screen.Calendar.route) },
-                onTraining = { navController.navigate(Screen.Training.route) },
                 onCompare = { navController.navigate(Screen.Compare.route) },
                 onGym = { navController.navigate(Screen.Gym.route) },
-                onChicago = { navController.navigate(Screen.Chicago.route) },
+                onArchive = { navController.navigate(Screen.Archive.route) },
                 onBike = { navController.navigate(Screen.Bike.route) },
                 onSettings = { navController.navigate(Screen.Settings.route) }
             )
@@ -45,8 +44,11 @@ fun AppNavigation() {
         composable(Screen.Compare.route) {
             CompareScreen(onBack = { navController.popBackStack() })
         }
-        composable(Screen.Chicago.route) {
-            ChicagoScreen(onBack = { navController.popBackStack() })
+        composable(Screen.Archive.route) {
+            ArchiveScreen(
+                onBack = { navController.popBackStack() },
+                onLogChicago26 = { navController.navigate(Screen.Training.route) }
+            )
         }
         composable(Screen.Bike.route) {
             BikeSection(onBack = { navController.popBackStack() })

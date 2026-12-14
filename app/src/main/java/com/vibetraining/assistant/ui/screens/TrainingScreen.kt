@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
@@ -188,7 +189,7 @@ fun TrainingScreen(onBack: () -> Unit) {
                     .sortedBy { it.startDateLocal }
 
                 if (fresh.isEmpty()) {
-                    syncState = SyncState.Success("No new activities. Training log is up to date.")
+                    syncState = SyncState.Success("No new activities. Log Chicago 26 is up to date.")
                 } else {
                     reconcileOriginal = original
                     reconcileWeeks = weeks
@@ -250,7 +251,7 @@ fun TrainingScreen(onBack: () -> Unit) {
                     driveService.saveWeekDone(n, SyncReconciler.loggedActsForWeek(weeks, n))
                 }
                 val s = if (count == 1) "activity" else "activities"
-                syncState = SyncState.Success("Training log updated · $count new $s logged.")
+                syncState = SyncState.Success("Log Chicago 26 updated · $count new $s logged.")
                 reloadHtml()
             } catch (e: Exception) {
                 syncState = SyncState.Error("Saving failed — ${describe(e)}")
@@ -395,7 +396,7 @@ fun TrainingScreen(onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { ScreenTitle("Training Log") },
+                title = { ScreenTitle("Log Chicago 26", fontSize = 21.sp) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

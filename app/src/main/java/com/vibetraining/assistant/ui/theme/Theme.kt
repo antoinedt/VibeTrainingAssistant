@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.vibetraining.assistant.R
 
@@ -171,10 +172,10 @@ object LakeNumber {
 
 /** Screen title for a top bar, in upper case like the rest of the Lakefront headings. */
 @Composable
-fun ScreenTitle(text: String) {
+fun ScreenTitle(text: String, fontSize: TextUnit = 26.sp) {
     Text(
         text = text.uppercase(),
-        style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, letterSpacing = 0.6.sp),
+        style = MaterialTheme.typography.titleLarge.copy(fontSize = fontSize, letterSpacing = 0.6.sp),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
