@@ -147,7 +147,13 @@ object ChicagoPlan {
 }
 
 /** One planned item on a day of the Chicago plan. */
-data class PlannedItem(val kind: String, val title: String, val detail: String) {
+data class PlannedItem(
+    val kind: String,
+    val title: String,
+    val detail: String,
+    /** Structured blocks for a bike item, when Claude's plan gave them. */
+    val steps: List<PlanStep> = emptyList(),
+) {
     companion object {
         const val RUN = "run"
         const val BIKE = "bike"

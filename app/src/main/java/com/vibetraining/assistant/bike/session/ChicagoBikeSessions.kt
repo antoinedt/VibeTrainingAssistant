@@ -1,7 +1,14 @@
 package com.vibetraining.assistant.bike.session
 
+import com.vibetraining.assistant.bike.data.CustomWorkouts
+import com.vibetraining.assistant.data.ChicagoOverrides
 import com.vibetraining.assistant.data.ChicagoPlan
+import com.vibetraining.assistant.data.ChicagoPlanOverrides
 import com.vibetraining.assistant.data.PlanWeek
+import com.vibetraining.assistant.data.PlannedItem
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Turns the Chicago plan's Tuesday bike sessions ("Bike: 5 x 1 min hard, 2 min easy")
@@ -68,4 +75,28 @@ object ChicagoBikeSessions {
         weeks.filter { it.hard.startsWith("Bike:") }.mapNotNull { wk ->
             parse("chicago-w${wk.n}", "Chicago wk ${wk.n}: ${wk.hard.removePrefix("Bike:").trim()}", wk.hard)
         }
+
+    private val dayFmt = DateTimeFormatter.ofPattern("EEE MMM d", Locale.ENGLISH)
+
+    /** A planned bike item as a playable workout: Claude's blocks when given, else read from its text. */
+    fun fromPlanned(date: LocalDate, item: PlannedItem): Workout? {
+        if (item.kind != PlannedItem.BIKE) return null
+        val id = "plan-$date"
+        val name = "Plan ${date.format(dayFmt)}: ${item.detail.ifBlank { item.title }}"
+        if (item.steps.isNotEmpty()) {
+            val steps = item.steps.map { WorkoutStep(it.seconds, it.ftp) }
+            return Workout(id, name, CustomWorkouts.difficultyOf(steps), steps)
+        }
+        if (item.detail.equals("optional", ignoreCase = true)) return null  // the bundled Saturday easy spin
+        return parse(id, name, "Bike: " + item.detail)
+    }
+
+    /** The first bike session planned from [from] on (today included), with its date. */
+    fun nextPlanned(from: LocalDate, o: ChicagoOverrides): Pair<LocalDate, Workout>? {
+        for (i in 0..180) {
+            val d = from.plusDays(i.toLong())
+            ChicagoPlanOverrides.dayPlan(d, o).forEach { item -> fromPlanned(d, item)?.let { return d to it } }
+        }
+        return null
+    }
 }
