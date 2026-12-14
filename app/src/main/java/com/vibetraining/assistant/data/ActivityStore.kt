@@ -4,8 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.Serializable
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -50,14 +49,16 @@ object ActivityStore {
         return added
     }
 
+    @Serializable
+    private data class StoreFile(val version: Int = 1, val activities: List<CActivityFile> = emptyList())
+
     private fun read(file: File): Map<Long, CActivity> = runCatching {
-        val arr = JSONObject(file.readText()).getJSONArray("activities")
-        (0 until arr.length()).map { CActivity.fromJson(arr.getJSONObject(it)) }.associateBy { it.id }
+        AppJson.compact.decodeFromString(StoreFile.serializer(), file.readText()).activities
+            .mapNotNull { runCatching { CActivity.fromFile(it) }.getOrNull() }.associateBy { it.id }
     }.getOrDefault(emptyMap())
 
     private fun write(file: File, acts: Map<Long, CActivity>) {
-        val arr = JSONArray()
-        acts.values.sortedBy { it.start }.forEach { arr.put(it.toJson()) }
-        runCatching { file.writeText(JSONObject().put("version", 1).put("activities", arr).toString()) }
+        val f = StoreFile(activities = acts.values.sortedBy { it.start }.map { it.toFile() })
+        runCatching { file.writeText(AppJson.compact.encodeToString(StoreFile.serializer(), f)) }
     }
 }

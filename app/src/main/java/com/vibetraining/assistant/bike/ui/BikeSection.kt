@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.vibetraining.assistant.bike.BikeDevices
 import com.vibetraining.assistant.bike.data.BikeRiders
 import com.vibetraining.assistant.bike.data.BikeSettings
+import androidx.compose.runtime.LaunchedEffect
 import com.vibetraining.assistant.bike.data.CustomWorkouts
 import com.vibetraining.assistant.bike.session.BlockKind
 import com.vibetraining.assistant.bike.session.IndoorRideEngine
@@ -24,6 +25,7 @@ private enum class Page { Setup, ScanTrainer, ScanHr, ScanClick, Detail, Ride, S
 fun BikeSection(onBack: () -> Unit) {
     val context = LocalContext.current
     remember { BikeDevices.init(context); CustomWorkouts.init(context); true }
+    LaunchedEffect(Unit) { runCatching { CustomWorkouts.syncWithDrive(context) } }
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(Page.Setup) }
     var engine by remember { mutableStateOf<IndoorRideEngine?>(null) }

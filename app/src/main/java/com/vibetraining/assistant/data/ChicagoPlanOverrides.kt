@@ -3,8 +3,11 @@ package com.vibetraining.assistant.data
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.time.LocalDate
 
@@ -45,41 +48,52 @@ data class ChicagoOverrides(
 ) {
     companion object {
         fun parse(text: String?, version: Int = -1): ChicagoOverrides? = runCatching {
-            val o = JSONObject(text ?: return null)
-            val days = HashMap<LocalDate, List<PlannedItem>>()
-            o.optJSONObject("days")?.let { d ->
-                d.keys().forEach { k ->
-                    val date = runCatching { LocalDate.parse(k) }.getOrNull() ?: return@forEach
-                    val arr = d.optJSONArray(k) ?: JSONArray()
-                    days[date] = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::item) }
-                }
-            }
-            val notes = HashMap<LocalDate, String>()
-            o.optJSONObject("weekNotes")?.let { n ->
-                n.keys().forEach { k ->
-                    runCatching { LocalDate.parse(k) }.getOrNull()?.let { notes[it] = n.optString(k) }
-                }
-            }
-            val handled = o.optJSONArray("handled")?.let { h ->
-                (0 until h.length()).mapNotNull { runCatching { LocalDate.parse(h.optString(it)) }.getOrNull() }.toSet()
-            } ?: emptySet()
-            ChicagoOverrides(if (version >= 0) version else o.optInt("version", 0), days, notes, handled)
-        }.getOrNull()
-
-        private fun item(o: JSONObject): PlannedItem {
-            val st = o.optJSONArray("steps")
-            val steps = if (st == null) emptyList() else (0 until st.length()).mapNotNull { j ->
-                st.optJSONObject(j)?.let { PlanStep(it.optInt("s", 60).coerceIn(5, 7200), it.optDouble("f", 0.55).coerceIn(0.3, 2.0)) }
-            }
-            return PlannedItem(
-                o.optString("kind", PlannedItem.RUN).lowercase(),
-                o.optString("title", "Session"),
-                o.optString("detail", ""),
-                steps,
+            val f = AppJson.compact.decodeFromString(OverridesFile.serializer(), text ?: return null)
+            fun date(k: String) = runCatching { LocalDate.parse(k) }.getOrNull()
+            ChicagoOverrides(
+                version = if (version >= 0) version else f.version,
+                days = f.days.mapNotNull { (k, v) -> date(k)?.let { it to v.map(ItemFile::toItem) } }.toMap(),
+                weekNotes = f.weekNotes.mapNotNull { (k, v) -> date(k)?.let { it to v } }.toMap(),
+                handled = f.handled.mapNotNull(::date).toSet(),
             )
-        }
+        }.getOrNull()
     }
 }
+
+@Serializable
+private data class StepFile(val s: Int = 60, val f: Double = 0.55)
+
+@Serializable
+private data class ItemFile(
+    val kind: String = PlannedItem.RUN,
+    val title: String = "Session",
+    val detail: String = "",
+    val steps: List<StepFile> = emptyList(),
+) {
+    fun toItem() = PlannedItem(
+        kind.lowercase(), title, detail,
+        steps.map { PlanStep(it.s.coerceIn(5, 7200), it.f.coerceIn(0.3, 2.0)) },
+    )
+}
+
+@Serializable
+private data class OverridesFile(
+    val version: Int = 0,
+    val days: Map<String, List<ItemFile>> = emptyMap(),
+    val weekNotes: Map<String, String> = emptyMap(),
+    val handled: List<String> = emptyList(),
+    @SerialName("_cacheVersion") val cacheVersion: Int = -1,
+)
+
+/** The cache file: Claude's file as read from Drive, plus the Drive version it came from. */
+private fun withCacheVersion(text: String, version: Int): String = runCatching {
+    val obj = AppJson.compact.parseToJsonElement(text).jsonObject
+    JsonObject(obj + ("_cacheVersion" to JsonPrimitive(version))).toString()
+}.getOrDefault(text)
+
+private fun cacheVersionOf(text: String?): Int = runCatching {
+    AppJson.compact.decodeFromString(OverridesFile.serializer(), text ?: "{}").cacheVersion
+}.getOrDefault(-1)
 
 /** The current overrides, cached on the phone so the Calendar and bike section work offline. */
 object ChicagoPlanOverrides {
@@ -93,7 +107,7 @@ object ChicagoPlanOverrides {
         file = File(context.filesDir, CACHE)
         val f = file!!
         val text = runCatching { f.readText() }.getOrNull()
-        val ver = runCatching { JSONObject(text ?: "{}").optInt("_cacheVersion", -1) }.getOrDefault(-1)
+        val ver = cacheVersionOf(text)
         ChicagoOverrides.parse(text, ver)?.let { _state.value = it }
     }
 
@@ -101,7 +115,7 @@ object ChicagoPlanOverrides {
     fun update(text: String, version: Int) {
         val parsed = ChicagoOverrides.parse(text, version) ?: return
         _state.value = parsed
-        file?.let { f -> runCatching { f.writeText(JSONObject(text).put("_cacheVersion", version).toString()) } }
+        file?.let { f -> runCatching { f.writeText(withCacheVersion(text, version)) } }
     }
 
     /** The plan for [date]: Claude's override when there is one, else the bundled plan. */
