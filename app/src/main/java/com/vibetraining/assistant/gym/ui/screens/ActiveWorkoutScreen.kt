@@ -117,7 +117,6 @@ fun ActiveWorkoutScreen(
     onFinishEarlyAndSave: () -> Unit,
     onDiscardWorkout: () -> Unit,
     onUpdateNotes: (String) -> Unit,
-    onSelectSaveFolder: () -> Unit,
     onExportJsonAs: (CompletedSession) -> Unit,
     onCloseToCalendar: () -> Unit,
     onCloseDone: () -> Unit
@@ -180,7 +179,6 @@ fun ActiveWorkoutScreen(
                     state = state,
                     saveFolder = saveFolder,
                     onUpdateNotes = onUpdateNotes,
-                    onSelectSaveFolder = onSelectSaveFolder,
                     onExportJsonAs = onExportJsonAs,
                     onCloseToCalendar = onCloseToCalendar,
                     onCloseDone = onCloseDone
@@ -829,7 +827,6 @@ private fun SummaryPhaseContent(
     state: ActiveWorkoutState,
     saveFolder: SaveFolderInfo?,
     onUpdateNotes: (String) -> Unit,
-    onSelectSaveFolder: () -> Unit,
     onExportJsonAs: (CompletedSession) -> Unit,
     onCloseToCalendar: () -> Unit,
     onCloseDone: () -> Unit
@@ -888,17 +885,16 @@ private fun SummaryPhaseContent(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Session JSON File", style = MaterialTheme.typography.titleMedium)
-                if (saveResult?.savedToUserFolder == true && saveFolder != null) {
+                Text("Saved", style = MaterialTheme.typography.titleMedium)
+                if (saveResult?.savedToUserFolder == true) {
                     Text(
-                        text = "Automatically saved to:\n${saveFolder.displayLabel}/${saveResult.userFolderFileName}",
+                        text = "Saved on the phone and copied to the VibeTrainingAssistant folder in Google Drive once you're signed in.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = EmeraldSuccess
                     )
                 } else {
                     Text(
-                        text = saveResult?.errorMessage
-                            ?: "Not saved yet — select your VibeGym storage folder to save this training JSON (nothing is stored inside the app), or export a copy now:",
+                        text = saveResult?.errorMessage ?: "Not saved yet. You can save a copy now:",
                         style = MaterialTheme.typography.bodyMedium,
                         color = AmberWarning
                     )
@@ -907,22 +903,6 @@ private fun SummaryPhaseContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = onSelectSaveFolder,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = CyanContainer,
-                            contentColor = CyanAccent
-                        )
-                    ) {
-                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            if (saveFolder == null) "Select Folder" else "Change Folder",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                     OutlinedButton(
                         onClick = { onExportJsonAs(session) },
                         modifier = Modifier.weight(1f),
@@ -930,7 +910,7 @@ private fun SummaryPhaseContent(
                     ) {
                         Icon(Icons.Rounded.SaveAs, contentDescription = null, modifier = Modifier.size(18.dp), tint = CoralPrimary)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Save JSON As", color = CoralPrimary, fontWeight = FontWeight.Bold)
+                        Text("Save a copy as…", color = CoralPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }

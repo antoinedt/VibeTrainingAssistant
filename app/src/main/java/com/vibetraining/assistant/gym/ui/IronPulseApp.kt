@@ -100,7 +100,6 @@ fun IronPulseApp(
     var editingTemplate by remember { mutableStateOf<SessionTemplate?>(null) }
     var isCreatingNewTemplate by remember { mutableStateOf(false) }
     var pendingExportSession by remember { mutableStateOf<CompletedSession?>(null) }
-    var dismissedFolderGate by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -109,15 +108,6 @@ fun IronPulseApp(
         if (msg != null) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearStatusMessage()
-        }
-    }
-
-    val folderPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            dismissedFolderGate = false
-            viewModel.onSaveFolderSelected(uri)
         }
     }
 
@@ -148,13 +138,6 @@ fun IronPulseApp(
 
     Box(modifier = Modifier.fillMaxSize()) {
         when {
-            saveFolder == null && !dismissedFolderGate && activeWorkout == null -> {
-                FolderSetupScreen(
-                    onSelectFolder = { folderPickerLauncher.launch(null) },
-                    onBrowseReadOnly = { dismissedFolderGate = true }
-                )
-            }
-
             activeWorkout != null -> {
                 val workoutState = activeWorkout!!
                 ActiveWorkoutScreen(
@@ -174,7 +157,6 @@ fun IronPulseApp(
                     onFinishEarlyAndSave = { viewModel.finishWorkoutAndSave() },
                     onDiscardWorkout = { viewModel.discardOrCloseActiveWorkout() },
                     onUpdateNotes = { viewModel.updateFinishedSessionNotes(it) },
-                    onSelectSaveFolder = { folderPickerLauncher.launch(null) },
                     onExportJsonAs = triggerExportSession,
                     onCloseToCalendar = {
                         viewModel.discardOrCloseActiveWorkout()
@@ -235,31 +217,6 @@ fun IronPulseApp(
                             .fillMaxSize()
                             .padding(innerPadding)
                     ) {
-                        if (saveFolder == null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(AmberContainer)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "No storage folder selected — changes will not be saved.",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = AmberWarning,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    onClick = { folderPickerLauncher.launch(null) },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                ) {
-                                    Text("Select Folder", color = CoralPrimary, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-
                         TabRow(selectedTabIndex = currentTab.ordinal) {
                             MainTab.entries.forEach { tab ->
                                 Tab(
@@ -301,117 +258,6 @@ fun IronPulseApp(
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FolderSetupScreen(
-    onSelectFolder: () -> Unit,
-    onBrowseReadOnly: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, BorderSubtle, RoundedCornerShape(24.dp)),
-            colors = CardDefaults.cardColors(containerColor = SlateCard),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(CoralContainer)
-                        .border(1.dp, CoralPrimary.copy(alpha = 0.25f), RoundedCornerShape(18.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = "VibeGym Storage Folder",
-                        tint = CoralPrimary,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-
-                Text(
-                    text = "CHOOSE YOUR VIBEGYM FOLDER",
-                    style = MaterialTheme.typography.headlineMedium,
-                    textAlign = TextAlign.Center
-                )
-
-                Text(
-                    text = "VibeGym saves everything directly in a folder you choose—nothing is stored inside the app.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(SlateElevated, RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "Files stored in your selected folder:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "• vibegym_templates.json  (edited & custom sessions)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = TextSecondary
-                    )
-                    Text(
-                        text = "• vibegym_settings.json  (your equipment & defaults)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = TextSecondary
-                    )
-                    Text(
-                        text = "• trainings/*.json  (completed calendar logs & weights)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = TextSecondary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Button(
-                    onClick = onSelectFolder,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CoralPrimary,
-                        contentColor = OnAccent
-                    )
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Select Storage Folder", style = MaterialTheme.typography.titleMedium, color = OnAccent, fontWeight = FontWeight.Bold)
-                }
-
-                TextButton(onClick = onBrowseReadOnly) {
-                    Text("Browse Read-Only for Now", color = TextMuted)
                 }
             }
         }

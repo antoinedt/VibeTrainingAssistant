@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import com.vibetraining.assistant.data.AppJson
+import com.vibetraining.assistant.data.DriveMirror
+import kotlinx.serialization.Serializable
 import java.io.File
 
 data class SaveFolderInfo(
@@ -20,77 +23,77 @@ data class SessionSaveResult(
 )
 
 /**
- * Folder-first repository: ALL user data (settings, session templates, and completed workout logs)
- * is stored strictly as JSON files inside the user-selected SAF folder. Nothing is stored in the
- * app's internal filesDir.
+ * Gym data lives like the rest of the app: on the phone (the app's own storage, used right away)
+ * with a copy in the VibeTrainingAssistant Drive folder:
+ *
+ *  - gym_settings.json   {updatedAt, settings}
+ *  - gym_templates.json  {updatedAt, templates}
+ *  - gym_trainings.json  {sessions:[…], deleted:[ids]}
+ *
+ * The folder picked in the standalone VibeGym app is only read: its files are copied in once, the
+ * first time this version runs, and can be copied again from Settings. Nothing there is changed.
  */
 class GymRepository(private val context: Context) {
 
-    // Stores only the persisted SAF folder URI pointer (no workout, template, or settings data).
+    // The old VibeGym folder pointer (kept so its files can be copied in; never written to).
     private val prefs = context.getSharedPreferences("vibegym_folder_ref", Context.MODE_PRIVATE)
+    private val root = File(context.filesDir, "gym")
+    private val trainingsDir = File(root, TRAININGS_SUBFOLDER)
+    private val settingsFile = File(root, "$SETTINGS_BASE_NAME.json")
+    private val templatesFile = File(root, "$TEMPLATES_BASE_NAME.json")
+    private val metaFile = File(root, "sync.json")
 
     companion object {
         private const val KEY_SAVE_FOLDER_URI = "save_folder_tree_uri"
         private const val SETTINGS_BASE_NAME = "vibegym_settings"
         private const val TEMPLATES_BASE_NAME = "vibegym_templates"
         private const val TRAININGS_SUBFOLDER = "trainings"
-        private val RESERVED_FILES = setOf(
-            "$SETTINGS_BASE_NAME.json",
-            "$TEMPLATES_BASE_NAME.json"
-        )
+        private val RESERVED_FILES = setOf("$SETTINGS_BASE_NAME.json", "$TEMPLATES_BASE_NAME.json")
+
+        const val DRIVE_SETTINGS = "gym_settings.json"
+        const val DRIVE_TEMPLATES = "gym_templates.json"
+        const val DRIVE_TRAININGS = "gym_trainings.json"
     }
+
+    @Serializable
+    private data class Meta(
+        val settingsAt: Long = 0,
+        val templatesAt: Long = 0,
+        val deleted: List<String> = emptyList(),
+        val importedOldFolder: Boolean = false,
+    )
+
+    @Serializable private data class SettingsCopy(val updatedAt: Long = 0, val settings: AppSettings = AppSettings())
+    @Serializable private data class TemplatesCopy(val updatedAt: Long = 0, val templates: List<SessionTemplate> = emptyList())
+    @Serializable private data class TrainingsCopy(val sessions: List<CompletedSession> = emptyList(), val deleted: List<String> = emptyList())
 
     init {
-        purgeLegacyInternalAppFiles()
+        trainingsDir.mkdirs()
+        if (!readMeta().importedOldFolder && getSaveFolderInfo() != null) importFromOldFolder()
     }
 
-    /**
-     * In the standalone VibeGym app this deleted leftover internal files from older versions.
-     * Inside Vibe Training there are no such files, and the internal folder is shared with the
-     * other sections, so this now does nothing.
-     */
-    fun purgeLegacyInternalAppFiles() = Unit
+    private fun readMeta(): Meta = runCatching {
+        AppJson.compact.decodeFromString(Meta.serializer(), metaFile.readText())
+    }.getOrDefault(Meta())
 
-    // --- User-Selected Storage Folder (Storage Access Framework) ---
+    private fun writeMeta(m: Meta) = runCatching { metaFile.writeText(AppJson.compact.encodeToString(Meta.serializer(), m)) }
+
+    // --- The old VibeGym folder (read only) ---
 
     fun getSaveFolderInfo(): SaveFolderInfo? {
         val raw = prefs.getString(KEY_SAVE_FOLDER_URI, null) ?: return null
         val uri = Uri.parse(raw)
-        val hasPerm = context.contentResolver.persistedUriPermissions.any {
-            it.uri == uri && it.isWritePermission
-        }
+        val hasPerm = context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
         if (!hasPerm) return null
         val dir = DocumentFile.fromTreeUri(context, uri)
         if (dir == null || !dir.exists() || !dir.isDirectory) return null
-        return SaveFolderInfo(
-            uriString = raw,
-            displayLabel = formatTreeUriLabel(uri)
-        )
+        return SaveFolderInfo(uriString = raw, displayLabel = formatTreeUriLabel(uri))
     }
 
     fun setSaveFolderUri(treeUri: Uri): SaveFolderInfo {
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(treeUri, flags)
-        }
+        runCatching { context.contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         prefs.edit().putString(KEY_SAVE_FOLDER_URI, treeUri.toString()).apply()
-        purgeLegacyInternalAppFiles()
-        return SaveFolderInfo(
-            uriString = treeUri.toString(),
-            displayLabel = formatTreeUriLabel(treeUri)
-        )
-    }
-
-    private fun getRootTreeDir(): DocumentFile? {
-        val info = getSaveFolderInfo() ?: return null
-        val dir = DocumentFile.fromTreeUri(context, Uri.parse(info.uriString))
-        return if (dir != null && dir.exists() && dir.isDirectory) dir else null
-    }
-
-    private fun getOrCreateTrainingsDir(root: DocumentFile): DocumentFile {
-        val existing = root.findFile(TRAININGS_SUBFOLDER)
-        if (existing != null && existing.isDirectory) return existing
-        return root.createDirectory(TRAININGS_SUBFOLDER) ?: root
+        return SaveFolderInfo(uriString = treeUri.toString(), displayLabel = formatTreeUriLabel(treeUri))
     }
 
     private fun formatTreeUriLabel(uri: Uri): String {
@@ -99,231 +102,191 @@ class GymRepository(private val context: Context) {
             val clean = docId.substringAfter("primary:", docId)
             return if (clean.isBlank()) "Internal Storage" else clean
         }
-        val docFile = DocumentFile.fromTreeUri(context, uri)
-        return docFile?.name ?: uri.lastPathSegment ?: "Selected Folder"
+        return DocumentFile.fromTreeUri(context, uri)?.name ?: uri.lastPathSegment ?: "Selected Folder"
     }
 
-    private fun findJsonFile(dir: DocumentFile, baseName: String): DocumentFile? {
-        return dir.findFile("$baseName.json")
-            ?: dir.findFile(baseName)
-            ?: dir.listFiles().firstOrNull {
-                val n = it.name ?: return@firstOrNull false
-                it.isFile && (n.equals("$baseName.json", ignoreCase = true) || n.equals(baseName, ignoreCase = true))
-            }
-    }
-
-    private fun readText(doc: DocumentFile): String? = runCatching {
-        context.contentResolver.openInputStream(doc.uri)?.use { input ->
-            input.bufferedReader().readText()
-        }
+    private fun readDoc(doc: DocumentFile): String? = runCatching {
+        context.contentResolver.openInputStream(doc.uri)?.use { it.bufferedReader().readText() }
     }.getOrNull()
 
-    private fun writeJsonFile(dir: DocumentFile, baseNameWithoutExt: String, jsonText: String): Result<String> = runCatching {
-        val cleanBase = baseNameWithoutExt.removeSuffix(".json")
-        val existing = findJsonFile(dir, cleanBase)
-        val target = existing
-            ?: dir.createFile("application/json", cleanBase)
-            ?: error("Could not create $cleanBase.json in selected folder")
-
-        context.contentResolver.openOutputStream(target.uri, "wt")?.use { out ->
-            out.write(jsonText.toByteArray(Charsets.UTF_8))
-            out.flush()
-        } ?: error("Could not write to ${target.name ?: cleanBase}")
-
-        target.name ?: "$cleanBase.json"
-    }
-
-    // --- App Settings (Saved exclusively in <Folder>/vibegym_settings.json) ---
-
-    fun loadSettings(): AppSettings {
-        val root = getRootTreeDir() ?: return AppSettings()
-        val doc = findJsonFile(root, SETTINGS_BASE_NAME)
-        if (doc == null) {
-            val defaults = AppSettings()
-            saveSettings(defaults)
-            return defaults
+    /**
+     * Copies sessions, templates and settings from the old VibeGym folder. Sessions already here
+     * are kept; templates and settings are copied only when this phone has none of its own yet.
+     * Returns how many sessions were added.
+     */
+    fun importFromOldFolder(): Result<Int> = runCatching {
+        val info = getSaveFolderInfo() ?: error("Pick the old VibeGym folder first")
+        val dir = DocumentFile.fromTreeUri(context, Uri.parse(info.uriString)) ?: error("Can't open that folder")
+        val known = loadAllCompletedSessions().map { it.id }.toSet()
+        var added = 0
+        fun scan(d: DocumentFile, top: Boolean) = d.listFiles().forEach { doc ->
+            val name = doc.name ?: return@forEach
+            if (!doc.isFile || !name.endsWith(".json", ignoreCase = true)) return@forEach
+            if (top && name.lowercase() in RESERVED_FILES) return@forEach
+            val raw = readDoc(doc) ?: return@forEach
+            val s = runCatching { GymJson.decodeSession(raw) }.getOrNull() ?: return@forEach
+            if (s.id in known) return@forEach
+            writeSessionFile(s)
+            added++
         }
-        val raw = readText(doc) ?: return AppSettings()
-        return runCatching {
-            val migrated = raw.replace("\"BENCH\"", "\"FLAT_BENCH\", \"ADJUSTABLE_BENCH\"")
-            GymJson.decodeSettings(migrated)
-        }.getOrElse { AppSettings() }
+        dir.findFile(TRAININGS_SUBFOLDER)?.takeIf { it.isDirectory }?.let { scan(it, false) }
+        scan(dir, true)
+        if (!templatesFile.exists()) dir.findFile("$TEMPLATES_BASE_NAME.json")?.let(::readDoc)?.let { raw ->
+            runCatching { GymJson.decodeTemplates(raw.replace("\"STRENGTH\"", "\"FULL_BODY\"")) }.getOrNull()
+                ?.let { saveTemplates(it) }
+        }
+        if (!settingsFile.exists()) dir.findFile("$SETTINGS_BASE_NAME.json")?.let(::readDoc)?.let { raw ->
+            runCatching { GymJson.decodeSettings(raw.replace("\"BENCH\"", "\"FLAT_BENCH\", \"ADJUSTABLE_BENCH\"")) }.getOrNull()
+                ?.let { saveSettings(it) }
+        }
+        writeMeta(readMeta().copy(importedOldFolder = true))
+        added
     }
 
-    fun saveSettings(settings: AppSettings): Result<String> {
-        val root = getRootTreeDir()
-            ?: return Result.failure(IllegalStateException("Select a storage folder first to save settings"))
-        return writeJsonFile(root, SETTINGS_BASE_NAME, GymJson.encodeSettings(settings))
+    // --- Settings ---
+
+    fun loadSettings(): AppSettings = runCatching {
+        GymJson.decodeSettings(settingsFile.readText().replace("\"BENCH\"", "\"FLAT_BENCH\", \"ADJUSTABLE_BENCH\""))
+    }.getOrElse { AppSettings() }
+
+    fun saveSettings(settings: AppSettings): Result<String> = runCatching {
+        settingsFile.writeText(GymJson.encodeSettings(settings))
+        writeMeta(readMeta().copy(settingsAt = System.currentTimeMillis()))
+        settingsFile.name
     }
 
-    // --- Training Session Templates (Saved exclusively in <Folder>/vibegym_templates.json) ---
+    // --- Session templates ---
 
     fun loadTemplates(): List<SessionTemplate> {
-        val root = getRootTreeDir() ?: return ExerciseCatalog.defaultTemplates()
-        val doc = findJsonFile(root, TEMPLATES_BASE_NAME)
-        if (doc == null) {
-            val defaults = ExerciseCatalog.defaultTemplates()
-            saveTemplates(defaults)
-            return defaults
-        }
-        val raw = readText(doc) ?: return ExerciseCatalog.defaultTemplates()
+        if (!templatesFile.exists()) return ExerciseCatalog.defaultTemplates()
         return runCatching {
-            val migrated = raw.replace("\"STRENGTH\"", "\"FULL_BODY\"")
-            GymJson.decodeTemplates(migrated)
+            GymJson.decodeTemplates(templatesFile.readText().replace("\"STRENGTH\"", "\"FULL_BODY\""))
         }.getOrElse { ExerciseCatalog.defaultTemplates() }
     }
 
-    fun saveTemplates(templates: List<SessionTemplate>): Result<String> {
-        val root = getRootTreeDir()
-            ?: return Result.failure(IllegalStateException("Select a storage folder first to save sessions"))
-        return writeJsonFile(root, TEMPLATES_BASE_NAME, GymJson.encodeTemplates(templates))
+    fun saveTemplates(templates: List<SessionTemplate>): Result<String> = runCatching {
+        templatesFile.writeText(GymJson.encodeTemplates(templates))
+        writeMeta(readMeta().copy(templatesAt = System.currentTimeMillis()))
+        templatesFile.name
     }
 
     fun restoreMissingStarterTemplates(): Result<Pair<List<SessionTemplate>, Int>> {
-        val root = getRootTreeDir()
-            ?: return Result.failure(IllegalStateException("Select a storage folder first"))
         val current = loadTemplates()
         val existingIds = current.map { it.id }.toSet()
         val missing = ExerciseCatalog.defaultTemplates().filter { it.id !in existingIds }
         if (missing.isEmpty()) return Result.success(current to 0)
         val merged = current + missing
-        return writeJsonFile(root, TEMPLATES_BASE_NAME, GymJson.encodeTemplates(merged))
-            .map { merged to missing.size }
+        return saveTemplates(merged).map { merged to missing.size }
     }
 
-    // --- Completed Trainings (Saved exclusively in <Folder>/trainings/*.json) ---
+    // --- Completed trainings ---
 
-    fun loadAllCompletedSessions(): List<CompletedSession> {
-        val root = getRootTreeDir() ?: return emptyList()
-        val byId = LinkedHashMap<String, CompletedSession>()
-
-        fun scanDir(dir: DocumentFile, relativePrefix: String) {
-            dir.listFiles().forEach { doc ->
-                val name = doc.name ?: return@forEach
-                if (!doc.isFile || !name.endsWith(".json", ignoreCase = true)) return@forEach
-                if (relativePrefix.isEmpty() && name.lowercase() in RESERVED_FILES) return@forEach
-                val raw = readText(doc) ?: return@forEach
-                runCatching {
-                    val parsed = GymJson.decodeSession(raw).copy(
-                        savedFileName = if (relativePrefix.isEmpty()) name else "$relativePrefix/$name"
-                    )
-                    byId[parsed.id] = parsed
-                }
+    fun loadAllCompletedSessions(): List<CompletedSession> =
+        (trainingsDir.listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: emptyArray())
+            .mapNotNull { f ->
+                runCatching { GymJson.decodeSession(f.readText()).copy(savedFileName = "$TRAININGS_SUBFOLDER/${f.name}") }.getOrNull()
             }
-        }
+            .associateBy { it.id }.values
+            .sortedByDescending { it.completedAt }
 
-        // Scan <Folder>/trainings/ first, plus any legacy workout .json files at root of <Folder>/
-        root.findFile(TRAININGS_SUBFOLDER)?.takeIf { it.isDirectory }?.let { sub ->
-            scanDir(sub, TRAININGS_SUBFOLDER)
-        }
-        scanDir(root, "")
-
-        return byId.values.sortedByDescending { it.completedAt }
-    }
-
-    fun saveCompletedSession(session: CompletedSession): SessionSaveResult {
-        val rawFileName = session.savedFileName?.substringAfterLast("/")
-            ?: GymFormatters.suggestedJsonFileName(session)
-        val baseName = rawFileName.removeSuffix(".json")
+    private fun writeSessionFile(session: CompletedSession): String {
+        val base = (session.savedFileName?.substringAfterLast("/") ?: GymFormatters.suggestedJsonFileName(session))
+            .removeSuffix(".json")
         val normalized = session.copy(
             totalVolume = GymFormatters.calculateTotalVolume(session.exercises),
-            savedFileName = "$TRAININGS_SUBFOLDER/$baseName.json"
+            savedFileName = "$TRAININGS_SUBFOLDER/$base.json"
         )
-        val root = getRootTreeDir()
-            ?: return SessionSaveResult(
-                session = normalized.copy(savedFileName = null),
-                savedToUserFolder = false,
-                errorMessage = "No storage folder selected — choose a folder to save this training."
-            )
+        File(trainingsDir, "$base.json").writeText(GymJson.encodeSession(normalized))
+        return "$TRAININGS_SUBFOLDER/$base.json"
+    }
 
-        val trainingsDir = getOrCreateTrainingsDir(root)
-        val jsonText = GymJson.encodeSession(normalized)
-        return writeJsonFile(trainingsDir, baseName, jsonText).fold(
-            onSuccess = { writtenName ->
-                val relPath = if (trainingsDir.uri == root.uri) writtenName else "$TRAININGS_SUBFOLDER/$writtenName"
-                SessionSaveResult(
-                    session = normalized.copy(savedFileName = relPath),
-                    savedToUserFolder = true,
-                    userFolderFileName = relPath
-                )
-            },
-            onFailure = { err ->
-                SessionSaveResult(
-                    session = normalized,
-                    savedToUserFolder = false,
-                    errorMessage = err.message ?: "Failed to save JSON to selected folder"
-                )
-            }
+    fun saveCompletedSession(session: CompletedSession): SessionSaveResult = runCatching {
+        val rel = writeSessionFile(session)
+        SessionSaveResult(
+            session = session.copy(
+                totalVolume = GymFormatters.calculateTotalVolume(session.exercises),
+                savedFileName = rel
+            ),
+            savedToUserFolder = true,
+            userFolderFileName = rel
         )
+    }.getOrElse { err ->
+        SessionSaveResult(session = session, savedToUserFolder = false, errorMessage = err.message ?: "Couldn't save the session")
     }
 
     fun exportSessionToUri(session: CompletedSession, targetUri: Uri): Result<Unit> = runCatching {
-        val normalized = session.copy(
-            totalVolume = GymFormatters.calculateTotalVolume(session.exercises)
-        )
-        val jsonText = GymJson.encodeSession(normalized)
+        val jsonText = GymJson.encodeSession(session.copy(totalVolume = GymFormatters.calculateTotalVolume(session.exercises)))
         context.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
             out.write(jsonText.toByteArray(Charsets.UTF_8))
-            out.flush()
         } ?: error("Unable to open destination file for writing")
     }
 
     fun importSessionFromUri(sourceUri: Uri): Result<CompletedSession> = runCatching {
-        if (getRootTreeDir() == null) {
-            error("Select a storage folder first before importing")
-        }
-        val raw = context.contentResolver.openInputStream(sourceUri)?.use { input ->
-            input.bufferedReader().readText()
-        } ?: error("Unable to read selected file")
-        val parsed = GymJson.decodeSession(raw)
-        val saved = saveCompletedSession(parsed)
-        if (!saved.savedToUserFolder) {
-            error(saved.errorMessage ?: "Could not save imported training to folder")
-        }
+        val raw = context.contentResolver.openInputStream(sourceUri)?.use { it.bufferedReader().readText() }
+            ?: error("Unable to read selected file")
+        val saved = saveCompletedSession(GymJson.decodeSession(raw))
+        if (!saved.savedToUserFolder) error(saved.errorMessage ?: "Could not save the imported training")
         saved.session
     }
 
     fun deleteCompletedSession(session: CompletedSession): Result<Boolean> = runCatching {
-        val root = getRootTreeDir()
-            ?: error("Storage folder is not accessible")
-
         var deleted = false
-        val savedRel = session.savedFileName
-        if (!savedRel.isNullOrBlank()) {
-            val fileOnly = savedRel.substringAfterLast("/")
-            val trainingsDir = root.findFile(TRAININGS_SUBFOLDER)?.takeIf { it.isDirectory }
-            if (trainingsDir != null) {
-                val f = trainingsDir.findFile(fileOnly)
-                if (f != null && f.delete()) deleted = true
-            }
-            if (!deleted) {
-                val f = root.findFile(fileOnly)
-                if (f != null && f.delete()) deleted = true
-            }
+        (trainingsDir.listFiles() ?: emptyArray()).forEach { f ->
+            val id = runCatching { GymJson.decodeSession(f.readText()).id }.getOrNull()
+            if (id == session.id && f.delete()) deleted = true
         }
-
-        // Fallback scan by session ID in case the file was renamed in the folder
-        if (!deleted) {
-            val dirs = listOfNotNull(
-                root.findFile(TRAININGS_SUBFOLDER)?.takeIf { it.isDirectory },
-                root
-            )
-            for (dir in dirs) {
-                for (doc in dir.listFiles()) {
-                    val name = doc.name ?: continue
-                    if (!doc.isFile || !name.endsWith(".json", ignoreCase = true)) continue
-                    if (dir.uri == root.uri && name.lowercase() in RESERVED_FILES) continue
-                    val raw = readText(doc) ?: continue
-                    val parsedId = runCatching { GymJson.decodeSession(raw).id }.getOrNull()
-                    if (parsedId == session.id && doc.delete()) {
-                        deleted = true
-                        break
-                    }
-                }
-                if (deleted) break
-            }
-        }
-
+        val meta = readMeta()
+        writeMeta(meta.copy(deleted = (meta.deleted + session.id).distinct()))
         deleted
+    }
+
+    // --- Drive copy ---
+
+    /**
+     * Brings in what's newer in Drive, then writes this phone's data back to Drive.
+     * Returns true when something on the phone changed.
+     */
+    suspend fun syncWithDrive(): Boolean {
+        var changed = false
+        var meta = readMeta()
+
+        DriveMirror.pull(context, DRIVE_SETTINGS)?.let { raw ->
+            runCatching { AppJson.compact.decodeFromString(SettingsCopy.serializer(), raw) }.getOrNull()
+        }?.takeIf { it.updatedAt > meta.settingsAt }?.let { remote ->
+            settingsFile.writeText(GymJson.encodeSettings(remote.settings))
+            meta = meta.copy(settingsAt = remote.updatedAt); changed = true
+        }
+        DriveMirror.pull(context, DRIVE_TEMPLATES)?.let { raw ->
+            runCatching { AppJson.compact.decodeFromString(TemplatesCopy.serializer(), raw) }.getOrNull()
+        }?.takeIf { it.updatedAt > meta.templatesAt && it.templates.isNotEmpty() }?.let { remote ->
+            templatesFile.writeText(GymJson.encodeTemplates(remote.templates))
+            meta = meta.copy(templatesAt = remote.updatedAt); changed = true
+        }
+        DriveMirror.pull(context, DRIVE_TRAININGS)?.let { raw ->
+            runCatching { AppJson.compact.decodeFromString(TrainingsCopy.serializer(), raw) }.getOrNull()
+        }?.let { remote ->
+            val deleted = (meta.deleted + remote.deleted).toSet()
+            meta = meta.copy(deleted = deleted.toList())
+            val known = loadAllCompletedSessions().map { it.id }.toSet()
+            remote.sessions.filter { it.id !in known && it.id !in deleted }.forEach { writeSessionFile(it); changed = true }
+            loadAllCompletedSessions().filter { it.id in deleted }.forEach { deleteCompletedSession(it); changed = true }
+        }
+        writeMeta(meta)
+        push(meta)
+        return changed
+    }
+
+    /** Writes the phone's gym data to Drive. */
+    suspend fun push() = push(readMeta())
+
+    private suspend fun push(meta: Meta) {
+        if (settingsFile.exists()) DriveMirror.push(context, DRIVE_SETTINGS,
+            AppJson.pretty.encodeToString(SettingsCopy.serializer(), SettingsCopy(meta.settingsAt, loadSettings())))
+        if (templatesFile.exists()) DriveMirror.push(context, DRIVE_TEMPLATES,
+            AppJson.pretty.encodeToString(TemplatesCopy.serializer(), TemplatesCopy(meta.templatesAt, loadTemplates())))
+        DriveMirror.push(context, DRIVE_TRAININGS, AppJson.pretty.encodeToString(
+            TrainingsCopy.serializer(),
+            TrainingsCopy(loadAllCompletedSessions().map { it.copy(savedFileName = null) }, meta.deleted)
+        ))
     }
 }

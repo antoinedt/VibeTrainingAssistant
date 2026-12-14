@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.data.ActivityStore
 import com.vibetraining.assistant.ui.components.rememberDriveAccess
 import com.vibetraining.assistant.ui.viewmodel.CalendarViewModel
 import com.vibetraining.assistant.ui.viewmodel.UiEvent
@@ -212,8 +213,8 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Reload gym sessions from folder") },
-                                onClick = { menuOpen = false; gymViewModel.reloadFromFolder() }
+                                text = { Text("Sync gym sessions with Drive") },
+                                onClick = { menuOpen = false; gymViewModel.syncWithDrive() }
                             )
                         }
                     }
@@ -248,7 +249,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Sync with Strava to fill the calendar with all your activities since ${CAL_SYNC_FROM.year}.",
+                            "Sync with Strava to fill the calendar with all your activities since ${ActivityStore.SYNC_FROM.year}.",
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium
                         )

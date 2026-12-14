@@ -1,5 +1,8 @@
 package com.vibetraining.assistant.gym.ui.screens
 
+import com.vibetraining.assistant.ui.components.SecondaryButton
+import com.vibetraining.assistant.ui.components.PrimaryButton
+import com.vibetraining.assistant.ui.components.LakeCard
 import com.vibetraining.assistant.ui.components.LakeChip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -81,8 +84,8 @@ fun GymSettingsSection(
     onApplyEquipmentPreset: (Set<Equipment>, String) -> Unit,
     onToggleOnlyMyEquipment: (Boolean) -> Unit,
     onChangeDefaultWeightUnit: (WeightUnit) -> Unit,
-    onSelectSaveFolder: () -> Unit,
-    onReloadFromFolder: () -> Unit,
+    onImportOldFolder: () -> Unit,
+    onSyncWithDrive: () -> Unit,
     onRestoreStarterTemplates: () -> Unit
 ) {
     var equipmentExpanded by remember { mutableStateOf(true) }
@@ -339,80 +342,33 @@ fun GymSettingsSection(
             }
         }
 
-        // 4. JSON Folder & Starter Sessions Management
-        Column {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp)),
-                colors = CardDefaults.cardColors(containerColor = SlateCard),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("Folder Storage (All Data)", style = MaterialTheme.typography.titleLarge)
-
-                    Column {
-                        Text("VibeGym Storage Folder", style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (saveFolder != null) {
-                                "${saveFolder.displayLabel}\nStores vibegym_settings.json, vibegym_templates.json, and trainings/*.json. Nothing is saved inside the app."
-                            } else {
-                                "No folder selected yet — select a folder so settings, edited sessions, and completed trainings can be saved."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (saveFolder != null) EmeraldSuccess else TextSecondary
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = onSelectSaveFolder,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = CyanContainer,
-                                contentColor = CyanAccent
-                            )
-                        ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                if (saveFolder == null) "Select Folder" else "Change Folder",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onReloadFromFolder,
-                            enabled = saveFolder != null,
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Reload", tint = TextPrimary, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Reload", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-
-                    HorizontalDivider(color = BorderSubtle)
-
-                    OutlinedButton(
-                        onClick = onRestoreStarterTemplates,
-                        enabled = saveFolder != null,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.Restore, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Restore Missing Starter Sessions", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
+        // 4. Where the gym data lives
+        LakeCard {
+            Text("Your gym data", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Sessions, templates and settings are saved on the phone and copied to the " +
+                    "VibeTrainingAssistant folder in Google Drive (gym_settings.json, gym_templates.json, gym_trainings.json).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            PrimaryButton("Sync with Drive now", onClick = onSyncWithDrive, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Refresh)
+            Spacer(modifier = Modifier.height(8.dp))
+            SecondaryButton("Restore starter sessions", onClick = onRestoreStarterTemplates, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Restore)
+            Spacer(modifier = Modifier.height(8.dp))
+            SecondaryButton(
+                if (saveFolder == null) "Copy from the old VibeGym folder" else "Copy again from ${saveFolder.displayLabel}",
+                onClick = onImportOldFolder,
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Rounded.FolderOpen
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Copying only reads that folder. Nothing in it is changed or deleted.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted
+            )
         }
     }
 }
