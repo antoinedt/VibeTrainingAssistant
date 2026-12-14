@@ -1,7 +1,7 @@
 package com.vibetraining.assistant.data
 
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -127,23 +127,36 @@ object ChicagoPlan {
     /** Parses `chicago_plan.json`; null when absent or malformed (bundled plan is used). */
     fun parse(text: String?): List<PlanWeek>? = runCatching {
         if (text.isNullOrBlank()) return null
-        val arr = JSONObject(text).getJSONArray("weeks")
-        (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            val n = o.getInt("n")
+        AppJson.compact.decodeFromString(PlanFile.serializer(), text).weeks.map { o ->
             PlanWeek(
-                n = n,
-                start = o.optString("start").takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }
-                    ?: START.plusWeeks((n - 1).toLong()),
-                phase = o.optString("phase"),
-                runs = o.optInt("runs", 4),
-                km = o.optDouble("km", 0.0),
-                longKm = o.optDouble("long_km", 0.0),
-                hard = o.optString("hard", o.optString("quality")),
-                recovery = o.optBoolean("recovery", false)
+                n = o.n,
+                start = o.start.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }
+                    ?: START.plusWeeks((o.n - 1).toLong()),
+                phase = o.phase,
+                runs = o.runs,
+                km = o.km,
+                longKm = o.longKm,
+                hard = o.hard ?: o.quality.orEmpty(),
+                recovery = o.recovery
             )
         }.sortedBy { it.n }.takeIf { it.isNotEmpty() }
     }.getOrNull()
+
+    @Serializable
+    private data class PlanWeekFile(
+        val n: Int,
+        val start: String = "",
+        val phase: String = "",
+        val runs: Int = 4,
+        val km: Double = 0.0,
+        @SerialName("long_km") val longKm: Double = 0.0,
+        val hard: String? = null,
+        val quality: String? = null,
+        val recovery: Boolean = false,
+    )
+
+    @Serializable
+    private data class PlanFile(val weeks: List<PlanWeekFile> = emptyList())
 }
 
 /** One planned item on a day of the Chicago plan. */
@@ -205,14 +218,11 @@ data class CActivity(
         sport.contains("Workout", ignoreCase = true) || sport.contains("Crossfit", ignoreCase = true)
     val paceSec: Int? get() = if (isRun && km > 0.2) (movingSec / km).toInt() else null
 
-    fun toJson(): JSONObject = JSONObject().apply {
-        put("id", id); put("name", name); put("sport", sport)
-        put("date", date.toString()); put("start", start)
-        put("km", Math.round(km * 100) / 100.0); put("moving_s", movingSec)
-        put("elev_m", Math.round(elevM).toInt())
-        avgHr?.let { put("avg_hr", Math.round(it).toInt()) }
-        effort?.let { put("effort", it) }
-    }
+    internal fun toFile() = CActivityFile(
+        id = id, name = name, sport = sport, date = date.toString(), start = start,
+        km = Math.round(km * 100) / 100.0, movingS = movingSec, elevM = Math.round(elevM).toInt(),
+        avgHr = avgHr?.let { Math.round(it).toInt() }, effort = effort
+    )
 
     companion object {
         fun fromStrava(d: StravaActivityDetail) = CActivity(
@@ -228,75 +238,69 @@ data class CActivity(
             effort = d.sufferScore
         )
 
-        fun fromJson(o: JSONObject) = CActivity(
-            id = o.getLong("id"),
-            name = o.optString("name"),
-            sport = o.optString("sport"),
-            date = LocalDate.parse(o.getString("date")),
-            start = o.optString("start"),
-            km = o.optDouble("km", 0.0),
-            movingSec = o.optInt("moving_s", 0),
-            elevM = o.optDouble("elev_m", 0.0),
-            avgHr = if (o.has("avg_hr")) o.optDouble("avg_hr") else null,
-            effort = if (o.has("effort")) o.optInt("effort") else null
+        internal fun fromFile(f: CActivityFile) = CActivity(
+            id = f.id, name = f.name, sport = f.sport, date = LocalDate.parse(f.date), start = f.start,
+            km = f.km, movingSec = f.movingS, elevM = f.elevM.toDouble(),
+            avgHr = f.avgHr?.toDouble(), effort = f.effort
         )
     }
 }
 
+/** How an activity is written in chicago_log.json and strava_activities.json. */
+@Serializable
+internal data class CActivityFile(
+    val id: Long,
+    val name: String = "",
+    val sport: String = "",
+    val date: String,
+    val start: String = "",
+    val km: Double = 0.0,
+    @SerialName("moving_s") val movingS: Int = 0,
+    @SerialName("elev_m") val elevM: Int = 0,
+    @SerialName("avg_hr") val avgHr: Int? = null,
+    val effort: Int? = null,
+)
+
+@Serializable
 data class CheckIn(
     val id: Long,
-    val date: String,
-    val type: String,
-    val effort: Int,
-    val pain: Int,
-    val where: List<String>,
-    val note: String,
-    val savedAt: String
-) {
-    fun toJson(): JSONObject = JSONObject().apply {
-        put("id", id); put("date", date); put("type", type)
-        put("effort", effort); put("pain", pain)
-        put("where", JSONArray(where)); put("note", note); put("saved_at", savedAt)
-    }
+    val date: String = "",
+    val type: String = "",
+    val effort: Int = 3,
+    val pain: Int = 0,
+    val where: List<String> = emptyList(),
+    val note: String = "",
+    @SerialName("saved_at") val savedAt: String = ""
+)
 
-    companion object {
-        fun fromJson(o: JSONObject): CheckIn {
-            val w = o.optJSONArray("where") ?: JSONArray()
-            return CheckIn(
-                id = o.getLong("id"),
-                date = o.optString("date"),
-                type = o.optString("type"),
-                effort = o.optInt("effort", 3),
-                pain = o.optInt("pain", 0),
-                where = (0 until w.length()).map { w.optString(it) },
-                note = o.optString("note"),
-                savedAt = o.optString("saved_at")
-            )
-        }
-    }
-}
+@Serializable
+private data class WeekNoteFile(val n: Int = 0, val text: String = "")
+
+@Serializable
+private data class ChicagoLogFile(
+    val version: Int = 1,
+    val updated: String = "",
+    @SerialName("plan_start") val planStart: String = "",
+    val activities: List<CActivityFile> = emptyList(),
+    val checkins: List<CheckIn> = emptyList(),
+    val weeknotes: List<WeekNoteFile> = emptyList(),
+)
 
 data class ChicagoLog(
     val activities: Map<Long, CActivity> = emptyMap(),
     val checkins: Map<Long, CheckIn> = emptyMap(),
     val notes: Map<Int, String> = emptyMap()
 ) {
-    fun toJson(): String {
-        val root = JSONObject()
-        root.put("version", 1)
-        root.put("updated", Instant.now().toString())
-        root.put("plan_start", ChicagoPlan.START.toString())
-        root.put("activities", JSONArray().apply {
-            activities.values.sortedBy { it.start }.forEach { put(it.toJson()) }
-        })
-        root.put("checkins", JSONArray().apply {
-            checkins.values.sortedBy { it.date }.forEach { put(it.toJson()) }
-        })
-        root.put("weeknotes", JSONArray().apply {
-            notes.toSortedMap().forEach { (n, t) -> put(JSONObject().put("n", n).put("text", t)) }
-        })
-        return root.toString(2)
-    }
+    fun toJson(): String = AppJson.pretty.encodeToString(
+        ChicagoLogFile.serializer(),
+        ChicagoLogFile(
+            updated = Instant.now().toString(),
+            planStart = ChicagoPlan.START.toString(),
+            activities = activities.values.sortedBy { it.start }.map { it.toFile() },
+            checkins = checkins.values.sortedBy { it.date },
+            weeknotes = notes.toSortedMap().map { (n, t) -> WeekNoteFile(n, t) },
+        )
+    )
 
     fun withActivities(fresh: List<CActivity>): ChicagoLog =
         copy(activities = activities + fresh.associateBy { it.id })
@@ -332,21 +336,12 @@ data class ChicagoLog(
         fun parse(text: String?): ChicagoLog {
             if (text.isNullOrBlank()) return ChicagoLog()
             return runCatching {
-                val root = JSONObject(text)
-                val acts = root.optJSONArray("activities") ?: JSONArray()
-                val cis = root.optJSONArray("checkins") ?: JSONArray()
-                val wn = root.optJSONArray("weeknotes") ?: JSONArray()
+                val f = AppJson.compact.decodeFromString(ChicagoLogFile.serializer(), text)
                 ChicagoLog(
-                    activities = (0 until acts.length())
-                        .mapNotNull { runCatching { CActivity.fromJson(acts.getJSONObject(it)) }.getOrNull() }
+                    activities = f.activities.mapNotNull { runCatching { CActivity.fromFile(it) }.getOrNull() }
                         .associateBy { it.id },
-                    checkins = (0 until cis.length())
-                        .mapNotNull { runCatching { CheckIn.fromJson(cis.getJSONObject(it)) }.getOrNull() }
-                        .associateBy { it.id },
-                    notes = (0 until wn.length())
-                        .mapNotNull { i -> wn.optJSONObject(i)?.let { it.optInt("n") to it.optString("text") } }
-                        .filter { it.first > 0 }
-                        .toMap()
+                    checkins = f.checkins.associateBy { it.id },
+                    notes = f.weeknotes.filter { it.n > 0 }.associate { it.n to it.text },
                 )
             }.getOrDefault(ChicagoLog())
         }

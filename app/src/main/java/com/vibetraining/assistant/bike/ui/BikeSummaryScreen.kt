@@ -1,5 +1,9 @@
 package com.vibetraining.assistant.bike.ui
 
+import androidx.compose.ui.unit.sp
+import com.vibetraining.assistant.ui.components.LakeChip
+import com.vibetraining.assistant.ui.components.PrimaryButton
+import com.vibetraining.assistant.ui.components.SecondaryButton
 import com.vibetraining.assistant.ui.theme.ScreenTitle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -135,12 +139,15 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
             Text("How hard did it feel?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1 to "Easy", 2 to "Light", 3 to "OK", 4 to "Hard", 5 to "Max").forEach { (v, l) ->
-                    FilterChip(selected = effort == v, onClick = { if (!saved) effort = v }, label = { Text(l) })
+                    LakeChip(l, selected = effort == v, onClick = { if (!saved) effort = v })
                 }
             }
-            Button(onClick = { save() }, enabled = !saving && !saved, modifier = Modifier.fillMaxWidth()) {
-                Text(if (saving) "Saving…" else if (saved) "Saved" else "Save to Strava and the Chicago log")
-            }
+            PrimaryButton(
+                if (saving) "Saving…" else if (saved) "Saved" else "Save to Strava and the log",
+                onClick = { save() },
+                enabled = !saving && !saved,
+                modifier = Modifier.fillMaxWidth(),
+            )
             stravaMsg?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             logMsg?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (garminConnected) {
@@ -156,11 +163,12 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Upload to Garmin") }
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) { Text("UPLOAD TO GARMIN", fontFamily = com.vibetraining.assistant.ui.theme.Barlow, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
                 garminMsg?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            OutlinedButton(onClick = { saveFile.launch("$fileBase.tcx") }, modifier = Modifier.fillMaxWidth()) { Text("Save the TCX file") }
+            SecondaryButton("Save the TCX file", onClick = { saveFile.launch("$fileBase.tcx") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
             TextButton(onClick = onDone, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
                 Text(if (saved) "Done" else "Close without saving")

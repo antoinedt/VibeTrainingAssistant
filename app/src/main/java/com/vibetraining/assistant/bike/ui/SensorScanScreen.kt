@@ -1,5 +1,7 @@
 package com.vibetraining.assistant.bike.ui
 
+import com.vibetraining.assistant.ui.components.SecondaryButton
+import com.vibetraining.assistant.ui.components.PrimaryButton
 import com.vibetraining.assistant.ui.theme.ScreenTitle
 import android.Manifest
 import android.os.Build
@@ -88,10 +90,10 @@ fun SensorScanScreen(title: String, subtitle: String, sensor: BleSensor, onBack:
                     CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                 }
-                OutlinedButton(onClick = { if (granted) sensor.startScan() else launcher.launch(perms) }) { Text("Scan again") }
+                SecondaryButton("Scan again", onClick = { if (granted) sensor.startScan() else launcher.launch(perms) })
                 if (state == TrainerConnectionState.Connected) {
                     Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = { sensor.disconnect() }) { Text("Disconnect") }
+                    SecondaryButton("Disconnect", onClick = { sensor.disconnect() })
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -110,7 +112,7 @@ fun SensorScanScreen(title: String, subtitle: String, sensor: BleSensor, onBack:
                 }
             }
             if (state == TrainerConnectionState.Connected) {
-                Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                PrimaryButton("Done", onClick = onBack, modifier = Modifier.fillMaxWidth())
             }
         }
     }

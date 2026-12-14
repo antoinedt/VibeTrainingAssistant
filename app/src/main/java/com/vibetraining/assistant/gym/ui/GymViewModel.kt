@@ -26,7 +26,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -117,6 +119,25 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshAll()
+        syncWithDrive(quiet = true)
+    }
+
+    /** Copies what changed to Drive in the background. */
+    private fun mirror() {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { repository.push() } }
+    }
+
+    /** Brings in the Drive copy (from another phone, or after a reinstall), then saves back. */
+    fun syncWithDrive(quiet: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = runCatching { repository.syncWithDrive() }
+            withContext(Dispatchers.Main) {
+                res.onSuccess { changed ->
+                    if (changed) refreshAll()
+                    if (!quiet) postMessage(if (changed) "Updated from Google Drive" else "Gym data is up to date in Google Drive")
+                }.onFailure { if (!quiet) postMessage("Couldn't reach Google Drive: ${it.message ?: "unknown error"}") }
+            }
+        }
     }
 
     fun refreshAll() {
@@ -126,17 +147,16 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         _completedSessions.value = repository.loadAllCompletedSessions()
     }
 
-    fun reloadFromFolder() {
-        val folder = repository.getSaveFolderInfo()
-        _saveFolder.value = folder
-        if (folder == null) {
-            postMessage("Select a storage folder first")
-            return
-        }
-        _settings.value = repository.loadSettings()
-        _templates.value = repository.loadTemplates()
-        _completedSessions.value = repository.loadAllCompletedSessions()
-        postMessage("Reloaded ${_completedSessions.value.size} training(s) from ${folder.displayLabel}")
+    /** Copies sessions from the old VibeGym folder (nothing there is changed). */
+    fun importFromOldFolder() {
+        repository.importFromOldFolder().fold(
+            onSuccess = { added ->
+                refreshAll()
+                mirror()
+                postMessage(if (added == 0) "No new sessions in the old folder" else "Copied $added session(s) from the old VibeGym folder")
+            },
+            onFailure = { postMessage(it.message ?: "Couldn't read the old folder") }
+        )
     }
 
     fun clearStatusMessage() {
@@ -176,9 +196,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         _settings.value = updated
         val result = repository.saveSettings(updated)
         if (result.isFailure) {
-            postMessage("Select a storage folder to persist settings")
-        } else if (successNote != null) {
-            postMessage("Saved preset ($successNote) to folder")
+            postMessage("Couldn't save settings: ${result.exceptionOrNull()?.message}")
+        } else {
+            mirror()
+            if (successNote != null) postMessage("Saved preset ($successNote)")
         }
     }
 
@@ -188,13 +209,14 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             onSuccess = { (merged, addedCount) ->
                 _templates.value = merged
                 if (addedCount > 0) {
-                    postMessage("Restored $addedCount starter session(s) to folder")
+                    mirror()
+                    postMessage("Restored $addedCount starter session(s)")
                 } else {
-                    postMessage("All starter sessions are already in your folder")
+                    postMessage("All starter sessions are already there")
                 }
             },
             onFailure = {
-                postMessage(it.message ?: "Select a storage folder first")
+                postMessage(it.message ?: "Couldn't restore the starter sessions")
             }
         )
     }
@@ -214,9 +236,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         _templates.value = current
         val result = repository.saveTemplates(current)
         if (result.isSuccess) {
-            postMessage("Saved \"${updated.name}\" to ${_saveFolder.value?.displayLabel ?: "folder"}")
+            mirror()
+            postMessage("Saved \"${updated.name}\"")
         } else {
-            postMessage("Not saved to disk: select a storage folder first")
+            postMessage("Couldn't save \"${updated.name}\": ${result.exceptionOrNull()?.message}")
         }
     }
 
@@ -243,9 +266,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         _templates.value = updated
         val result = repository.saveTemplates(updated)
         if (result.isSuccess) {
-            postMessage("Training session deleted from folder")
+            mirror()
+            postMessage("Training session deleted")
         } else {
-            postMessage("Select a storage folder to persist deletion")
+            postMessage("Couldn't delete: ${result.exceptionOrNull()?.message}")
         }
     }
 
@@ -266,29 +290,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         _displayedMonth.value = YearMonth.from(today)
     }
 
+    /** The old VibeGym folder was picked in Settings: copy its sessions in. */
     fun onSaveFolderSelected(treeUri: Uri) {
-        val info = repository.setSaveFolderUri(treeUri)
-        _saveFolder.value = info
-
-        // Load (or initialize on first use) settings, templates, and trainings strictly from this folder
-        _settings.value = repository.loadSettings()
-        _templates.value = repository.loadTemplates()
-
-        // If user just finished a workout on Summary screen before picking a folder, save it now!
-        val active = _activeWorkout.value
-        if (active != null && active.phase == WorkoutPhase.SUMMARY && active.finishedSession != null) {
-            val res = repository.saveCompletedSession(active.finishedSession)
-            _activeWorkout.update { it?.copy(finishedSession = res.session, saveResult = res) }
-            _completedSessions.value = repository.loadAllCompletedSessions()
-            if (res.savedToUserFolder) {
-                postMessage("Saved ${res.userFolderFileName} to ${info.displayLabel}")
-            } else {
-                postMessage(res.errorMessage ?: "Folder set to ${info.displayLabel}")
-            }
-        } else {
-            _completedSessions.value = repository.loadAllCompletedSessions()
-            postMessage("Storage folder set to ${info.displayLabel} (${_completedSessions.value.size} training(s) loaded)")
-        }
+        _saveFolder.value = repository.setSaveFolderUri(treeUri)
+        importFromOldFolder()
     }
 
     fun exportSessionToUri(session: CompletedSession, targetUri: Uri) {
@@ -308,7 +313,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { LocalDate.parse(imported.date) }.onSuccess { d ->
                 selectDate(d)
             }
-            postMessage("Imported \"${imported.sessionName}\" into folder")
+            mirror()
+            postMessage("Imported \"${imported.sessionName}\"")
         } else {
             postMessage("Import failed: ${result.exceptionOrNull()?.message ?: "Invalid session JSON file"}")
         }
@@ -317,8 +323,9 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteCompletedSession(session: CompletedSession) {
         val res = repository.deleteCompletedSession(session)
         _completedSessions.value = repository.loadAllCompletedSessions()
+        mirror()
         if (res.isSuccess && res.getOrDefault(false)) {
-            postMessage("Deleted \"${session.sessionName}\" from folder")
+            postMessage("Deleted \"${session.sessionName}\"")
         } else if (res.isFailure) {
             postMessage("Delete failed: ${res.exceptionOrNull()?.message ?: "Folder unavailable"}")
         } else {
@@ -666,6 +673,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         val saveResult = repository.saveCompletedSession(session)
+        mirror()
         _completedSessions.value = repository.loadAllCompletedSessions()
         selectDate(completedNow.toLocalDate())
 
@@ -684,6 +692,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         val session = state.finishedSession ?: return
         val updated = session.copy(notes = notes)
         val saveResult = repository.saveCompletedSession(updated)
+        mirror()
         _completedSessions.value = repository.loadAllCompletedSessions()
         _activeWorkout.value = state.copy(
             finishedSession = saveResult.session,

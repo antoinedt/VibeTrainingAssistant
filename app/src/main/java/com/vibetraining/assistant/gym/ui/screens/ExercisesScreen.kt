@@ -1,5 +1,8 @@
 package com.vibetraining.assistant.gym.ui.screens
 
+import com.vibetraining.assistant.ui.components.PrimaryButton
+import com.vibetraining.assistant.ui.components.SecondaryButton
+import com.vibetraining.assistant.ui.theme.SectionLabel
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -130,7 +133,7 @@ fun ExercisesScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("EXERCISE LIBRARY", style = MaterialTheme.typography.headlineLarge)
+                        SectionLabel("Exercise library")
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "${filtered.size} of ${ExerciseCatalog.all.size} illustrated exercises",
@@ -238,11 +241,7 @@ fun ExercisesScreen(
                             style = MaterialTheme.typography.bodyMedium
                         )
                         if (onlyMyEquipment) {
-                            OutlinedButton(onClick = onOpenSettings, shape = RoundedCornerShape(10.dp)) {
-                                Icon(Icons.Rounded.Settings, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Edit My Equipment", color = CyanAccent)
-                            }
+                            SecondaryButton("Edit my equipment", onClick = onOpenSettings, icon = Icons.Rounded.Settings)
                         }
                     }
                 }
@@ -443,19 +442,7 @@ fun ExerciseFilterDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CoralPrimary,
-                        contentColor = OnAccent
-                    )
-                ) {
-                    Text("Apply Filters", fontWeight = FontWeight.Bold)
-                }
+                PrimaryButton("Apply filters", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
             }
         }
     }

@@ -28,9 +28,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import com.vibetraining.assistant.ui.theme.ScreenTitle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -58,7 +62,6 @@ import com.vibetraining.assistant.gym.ui.screens.ActiveWorkoutScreen
 import com.vibetraining.assistant.gym.ui.screens.ExercisesScreen
 import com.vibetraining.assistant.gym.ui.screens.SessionEditorScreen
 import com.vibetraining.assistant.gym.ui.screens.SessionsScreen
-import com.vibetraining.assistant.gym.ui.screens.SettingsScreen
 import com.vibetraining.assistant.gym.ui.theme.AmberContainer
 import com.vibetraining.assistant.gym.ui.theme.AmberWarning
 import com.vibetraining.assistant.gym.ui.theme.BorderSubtle
@@ -73,14 +76,19 @@ import com.vibetraining.assistant.gym.ui.theme.TextMuted
 import com.vibetraining.assistant.gym.ui.theme.TextPrimary
 import com.vibetraining.assistant.gym.ui.theme.TextSecondary
 
-private enum class MainTab(val label: String, val icon: ImageVector) {
-    SESSIONS("Sessions", Icons.Rounded.PlayCircle),
-    EXERCISES("Exercises", Icons.Rounded.FitnessCenter),
-    SETTINGS("Settings", Icons.Rounded.Settings)
+private enum class MainTab(val label: String) {
+    SESSIONS("Sessions"),
+    EXERCISES("Exercises")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
+fun IronPulseApp(
+    viewModel: GymViewModel,
+    onBack: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {},
+) {
     val templates by viewModel.templates.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val completedSessions by viewModel.completedSessions.collectAsState()
@@ -92,7 +100,6 @@ fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
     var editingTemplate by remember { mutableStateOf<SessionTemplate?>(null) }
     var isCreatingNewTemplate by remember { mutableStateOf(false) }
     var pendingExportSession by remember { mutableStateOf<CompletedSession?>(null) }
-    var dismissedFolderGate by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -101,15 +108,6 @@ fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
         if (msg != null) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearStatusMessage()
-        }
-    }
-
-    val folderPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            dismissedFolderGate = false
-            viewModel.onSaveFolderSelected(uri)
         }
     }
 
@@ -140,13 +138,6 @@ fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
 
     Box(modifier = Modifier.fillMaxSize()) {
         when {
-            saveFolder == null && !dismissedFolderGate && activeWorkout == null -> {
-                FolderSetupScreen(
-                    onSelectFolder = { folderPickerLauncher.launch(null) },
-                    onBrowseReadOnly = { dismissedFolderGate = true }
-                )
-            }
-
             activeWorkout != null -> {
                 val workoutState = activeWorkout!!
                 ActiveWorkoutScreen(
@@ -166,7 +157,6 @@ fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
                     onFinishEarlyAndSave = { viewModel.finishWorkoutAndSave() },
                     onDiscardWorkout = { viewModel.discardOrCloseActiveWorkout() },
                     onUpdateNotes = { viewModel.updateFinishedSessionNotes(it) },
-                    onSelectSaveFolder = { folderPickerLauncher.launch(null) },
                     onExportJsonAs = triggerExportSession,
                     onCloseToCalendar = {
                         viewModel.discardOrCloseActiveWorkout()
@@ -206,25 +196,20 @@ fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
                 Scaffold(
                     containerColor = ObsidianBg,
                     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                    bottomBar = {
-                        NavigationBar(containerColor = SlateSurface) {
-                            MainTab.entries.forEach { tab ->
-                                val selected = currentTab == tab
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { currentTab = tab },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = CoralPrimary,
-                                        selectedTextColor = CoralPrimary,
-                                        indicatorColor = CoralContainer,
-                                        unselectedIconColor = TextMuted,
-                                        unselectedTextColor = TextMuted
-                                    )
-                                )
+                    topBar = {
+                        TopAppBar(
+                            title = { ScreenTitle("Gym") },
+                            navigationIcon = {
+                                IconButton(onClick = onBack) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
+                            },
+                            actions = {
+                                IconButton(onClick = onOpenSettings) {
+                                    Icon(Icons.Rounded.Settings, contentDescription = "Gym settings")
+                                }
                             }
-                        }
+                        )
                     }
                 ) { innerPadding ->
                     Column(
@@ -232,28 +217,13 @@ fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
                             .fillMaxSize()
                             .padding(innerPadding)
                     ) {
-                        if (saveFolder == null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(AmberContainer)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "No storage folder selected — changes will not be saved.",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = AmberWarning,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f)
+                        TabRow(selectedTabIndex = currentTab.ordinal) {
+                            MainTab.entries.forEach { tab ->
+                                Tab(
+                                    selected = currentTab == tab,
+                                    onClick = { currentTab = tab },
+                                    text = { Text(tab.label) }
                                 )
-                                TextButton(
-                                    onClick = { folderPickerLauncher.launch(null) },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                ) {
-                                    Text("Select Folder", color = CoralPrimary, fontWeight = FontWeight.Bold)
-                                }
                             }
                         }
 
@@ -282,135 +252,12 @@ fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
                                     accessibleEquipment = settings.accessibleEquipment,
                                     onlyMyEquipment = settings.onlyShowMyEquipment,
                                     onToggleOnlyMyEquipment = { viewModel.setOnlyShowMyEquipment(it) },
-                                    onOpenSettings = { currentTab = MainTab.SETTINGS },
+                                    onOpenSettings = onOpenSettings,
                                     lastWeightProvider = { exId -> viewModel.lastLoggedWeightForExercise(exId) }
-                                )
-
-                                MainTab.SETTINGS -> SettingsScreen(
-                                    settings = settings,
-                                    saveFolder = saveFolder,
-                                    onToggleEquipment = { viewModel.toggleEquipment(it) },
-                                    onApplyEquipmentPreset = { set, label -> viewModel.setAccessibleEquipment(set, label) },
-                                    onToggleOnlyMyEquipment = { viewModel.setOnlyShowMyEquipment(it) },
-                                    onChangeDefaultWeightUnit = { viewModel.setDefaultWeightUnit(it) },
-                                    onSelectSaveFolder = { folderPickerLauncher.launch(null) },
-                                    onReloadFromFolder = { viewModel.reloadFromFolder() },
-                                    onRestoreStarterTemplates = { viewModel.restoreStarterTemplates() }
                                 )
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FolderSetupScreen(
-    onSelectFolder: () -> Unit,
-    onBrowseReadOnly: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, BorderSubtle, RoundedCornerShape(24.dp)),
-            colors = CardDefaults.cardColors(containerColor = SlateCard),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(CoralContainer)
-                        .border(1.dp, CoralPrimary.copy(alpha = 0.25f), RoundedCornerShape(18.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = "VibeGym Storage Folder",
-                        tint = CoralPrimary,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-
-                Text(
-                    text = "CHOOSE YOUR VIBEGYM FOLDER",
-                    style = MaterialTheme.typography.headlineMedium,
-                    textAlign = TextAlign.Center
-                )
-
-                Text(
-                    text = "VibeGym saves everything directly in a folder you choose—nothing is stored inside the app.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(SlateElevated, RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "Files stored in your selected folder:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "• vibegym_templates.json  (edited & custom sessions)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = TextSecondary
-                    )
-                    Text(
-                        text = "• vibegym_settings.json  (your equipment & defaults)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = TextSecondary
-                    )
-                    Text(
-                        text = "• trainings/*.json  (completed calendar logs & weights)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = TextSecondary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Button(
-                    onClick = onSelectFolder,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CoralPrimary,
-                        contentColor = OnAccent
-                    )
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Select Storage Folder", style = MaterialTheme.typography.titleMedium, color = OnAccent, fontWeight = FontWeight.Bold)
-                }
-
-                TextButton(onClick = onBrowseReadOnly) {
-                    Text("Browse Read-Only for Now", color = TextMuted)
                 }
             }
         }

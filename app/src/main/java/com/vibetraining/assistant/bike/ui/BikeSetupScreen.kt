@@ -1,5 +1,11 @@
 package com.vibetraining.assistant.bike.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.rounded.PlayArrow
+import com.vibetraining.assistant.ui.components.LakeChip
+import com.vibetraining.assistant.ui.components.PrimaryButton
+import com.vibetraining.assistant.ui.components.SecondaryButton
+import com.vibetraining.assistant.ui.theme.Lake
 import com.vibetraining.assistant.ui.theme.ScreenTitle
 import com.vibetraining.assistant.ui.theme.SectionLabel
 import android.widget.Toast
@@ -132,11 +138,14 @@ fun BikeSetupScreen(
         bottomBar = {
             val s = settings
             val w: Workout? = selected
-            Button(
+            PrimaryButton(
+                if (w == null) "Pick a workout" else "Start · ${w.totalSeconds / 60} min",
                 onClick = { if (s != null && w != null) onStart(w, s) },
                 enabled = s != null && w != null,
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(56.dp),
-            ) { Text(if (w == null) "Pick a workout" else "Start: ${w.name.substringBefore(":")} · ${w.totalSeconds / 60} min") }
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
+                icon = Icons.Rounded.PlayArrow,
+                tall = true,
+            )
         },
     ) { pad ->
         LazyColumn(
@@ -169,8 +178,8 @@ fun BikeSetupScreen(
                         }
                         Text("Resistance", fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(s?.mode == ResistanceMode.GEARS, { scope.launch { store.saveMode(ResistanceMode.GEARS) } }, { Text("Gears") })
-                            FilterChip(s?.mode == ResistanceMode.ERG, { scope.launch { store.saveMode(ResistanceMode.ERG) } }, { Text("ERG") })
+                            LakeChip("Gears", s?.mode == ResistanceMode.GEARS, { scope.launch { store.saveMode(ResistanceMode.GEARS) } })
+                            LakeChip("ERG", s?.mode == ResistanceMode.ERG, { scope.launch { store.saveMode(ResistanceMode.ERG) } })
                         }
                         Text(
                             if (s?.mode == ResistanceMode.ERG) "The trainer sets the watts for each interval."
@@ -228,8 +237,8 @@ fun BikeSetupScreen(
             item { WorkoutRow(other, null, selected.id == other.id, { onSelect(other) }, { openDetail(other) }) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onSelect(other) }, enabled = selected.id != other.id) { Text("Select") }
-                    OutlinedButton(onClick = { openDetail(other) }) { Text(if (CustomWorkouts.isCustom(other)) "Edit" else "Edit / Save as") }
+                    SecondaryButton("Select", onClick = { onSelect(other) }, enabled = selected.id != other.id)
+                    SecondaryButton(if (CustomWorkouts.isCustom(other)) "Edit" else "Edit / Save as", onClick = { openDetail(other) })
                 }
             }
             item {
@@ -278,7 +287,7 @@ private fun DeviceRow(label: String, status: String, onConnect: () -> Unit) {
             Text(label)
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        OutlinedButton(onClick = onConnect) { Text("Pair") }
+        SecondaryButton("Pair", onClick = onConnect)
     }
 }
 
@@ -331,7 +340,8 @@ private fun ScenePreview(theme: String, rider: String, modifier: Modifier = Modi
 private fun WorkoutRow(w: Workout, badge: String?, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     Card(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        colors = if (selected) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors(),
+        colors = CardDefaults.cardColors(containerColor = if (selected) Lake.RedDeep else Lake.Surface),
+        border = BorderStroke(1.dp, if (selected) Lake.Red.copy(alpha = 0.6f) else Lake.Border),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

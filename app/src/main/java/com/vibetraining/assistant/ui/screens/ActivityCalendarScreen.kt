@@ -1,5 +1,10 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.data.ActivityStore
+import com.vibetraining.assistant.ui.components.rememberDriveAccess
+import com.vibetraining.assistant.ui.viewmodel.CalendarViewModel
+import com.vibetraining.assistant.ui.viewmodel.UiEvent
+import com.vibetraining.assistant.ui.components.PrimaryButton
 import com.vibetraining.assistant.ui.theme.Lake
 import com.vibetraining.assistant.ui.theme.LakeNumber
 import com.vibetraining.assistant.ui.theme.SectionLabel
@@ -74,13 +79,9 @@ import java.util.Locale
  *  - what was done: every Strava activity (all sports) and every gym session from VibeGym's folder;
  *  - what the current plan (Chicago 2027) has for that day, Tuesday indoor bike sessions included.
  *
- * Strava activities are kept on the phone in `calendar_activities.json`. The first sync pulls
- * everything since [CAL_SYNC_FROM]; later syncs pull from a few days before the newest one.
- * Activities already in the Chicago log (also on the phone) are shown too, so nothing is missed.
+ * Strava activities come from the app's one shared list ([ActivityStore]), which Chicago's sync
+ * fills too. Activities already in the Chicago log (also on the phone) are shown as well.
  */
-
-private const val CAL_FILE = "calendar_activities.json"
-private val CAL_SYNC_FROM: LocalDate = LocalDate.of(2025, 1, 1)
 
 private val RUN_COLOR = Lake.Run
 private val RIDE_COLOR = Lake.Ride
@@ -100,17 +101,6 @@ private fun plannedColor(p: PlannedItem): Color = when (p.kind) {
     else -> RUN_COLOR
 }
 
-private fun readCache(file: File): Map<Long, CActivity> = runCatching {
-    val arr = JSONObject(file.readText()).getJSONArray("activities")
-    (0 until arr.length()).map { CActivity.fromJson(arr.getJSONObject(it)) }.associateBy { it.id }
-}.getOrDefault(emptyMap())
-
-private fun writeCache(file: File, acts: Map<Long, CActivity>) {
-    val arr = JSONArray()
-    acts.values.sortedBy { it.start }.forEach { arr.put(it.toJson()) }
-    runCatching { file.writeText(JSONObject().put("version", 1).put("activities", arr).toString()) }
-}
-
 private fun hms(sec: Int): String {
     val h = sec / 3600; val m = (sec % 3600) / 60
     return if (h > 0) "${h}h%02d".format(m) else "${m} min"
@@ -125,14 +115,11 @@ private fun activityLine(a: CActivity): String = buildList {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ActivityCalendarScreen(onBack: () -> Unit) {
+fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = viewModel()) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
-    val prefsManager = remember { PreferencesManager(context) }
-    val prefs by prefsManager.preferences.collectAsState(initial = null)
-    val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val cacheFile = remember { File(context.filesDir, CAL_FILE) }
+    val drive = rememberDriveAccess(snackbar, "Google sign-in didn't finish, so the plan request wasn't saved.")
     val chicagoFile = remember { File(context.filesDir, CHICAGO_LOG_FILE) }
 
     // Same activity-scoped ViewModel as the Gym section, so the sessions are the gym's own.
@@ -140,7 +127,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
     val gymSessions by gymViewModel.completedSessions.collectAsState()
     val gymStatus by gymViewModel.statusMessage.collectAsState()
 
-    var stravaActs by remember { mutableStateOf(readCache(cacheFile)) }
+    val stravaActs by viewModel.activities.collectAsState()
     val chicagoActs = remember(stravaActs) {
         ChicagoLog.parse(runCatching { chicagoFile.readText() }.getOrNull()).activities
     }
@@ -155,89 +142,30 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
     val ym = YearMonth.parse(month)
     var selected by rememberSaveable { mutableStateOf(today.toString()) }
     val selDate = LocalDate.parse(selected)
-    var busy by remember { mutableStateOf<String?>(null) }
+    val busy by viewModel.busy.collectAsState()
     var menuOpen by remember { mutableStateOf(false) }
     var viewingGym by remember { mutableStateOf<CompletedSession?>(null) }
     var pendingExport by remember { mutableStateOf<CompletedSession?>(null) }
 
     // Chicago plan: Claude's day-by-day changes and the Plan requests sent from here.
-    val driveService = remember { DriveService(context) }
-    remember { ChicagoPlanOverrides.init(context); true }
     val overrides by ChicagoPlanOverrides.state.collectAsState()
-    var requests by remember { mutableStateOf<Map<LocalDate, String>>(emptyMap()) }
+    val requests by viewModel.requests.collectAsState()
+    val planning by viewModel.planning.collectAsState()
     var showPlan by remember { mutableStateOf(false) }
-    var planning by remember { mutableStateOf<String?>(null) }
-    var pendingAuthAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
-    suspend fun refreshPlan(): Int {
-        if (!driveService.isSignedIn()) return overrides.version
-        withTimeoutOrNull(45_000) { driveService.readChicagoOverrides() }?.getOrNull()?.let { (v, text) ->
-            if (v != ChicagoPlanOverrides.state.value.version) ChicagoPlanOverrides.update(text, v)
-        }
-        withTimeoutOrNull(45_000) { driveService.readChicagoRequests() }?.getOrNull()?.let { requests = it }
-        return ChicagoPlanOverrides.state.value.version
-    }
-
-    LaunchedEffect(Unit) { runCatching { refreshPlan() } }
-
-    val signInLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val action = pendingAuthAction
-        pendingAuthAction = null
-        if (GoogleSignIn.getSignedInAccountFromIntent(result.data).isSuccessful) action?.invoke()
-        else scope.launch { snackbar.showSnackbar("Google sign-in didn't finish, so the plan request wasn't saved.") }
-    }
-
-    fun ensureSignIn(then: () -> Unit) {
-        if (driveService.isSignedIn()) then()
-        else {
-            pendingAuthAction = then
-            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .requestEmail()
-                .requestScopes(Scope(DriveScopes.DRIVE))
-                .build()
-            signInLauncher.launch(GoogleSignIn.getClient(context, gso).signInIntent)
+    LaunchedEffect(Unit) {
+        viewModel.loadPlan()
+        viewModel.events.collect { e ->
+            when (e) {
+                is UiEvent.Message -> snackbar.showSnackbar(e.text)
+                is UiEvent.Failure -> drive.handleFailure(e.error, e.what) { drive.ensureSignIn(e.retry) }
+            }
         }
     }
 
     fun submitPlan(monday: LocalDate, directives: String) {
         showPlan = false
-        ensureSignIn {
-            scope.launch {
-                planning = "Saving your plan request…"
-                val baseline = driveService.chicagoOverridesVersion()
-                val res = withTimeoutOrNull(60_000) {
-                    driveService.submitChicagoPlanRequest(monday, ChicagoPlan.weekOf(monday), directives)
-                } ?: Result.failure(IllegalStateException("Drive didn't answer in time."))
-                res.fold(
-                    onSuccess = { fired ->
-                        requests = requests + (monday to directives.trim())
-                        if (!fired) {
-                            planning = null
-                            snackbar.showSnackbar("Saved to Drive. Claude will plan the week on its next check.")
-                            return@fold
-                        }
-                        planning = "Claude is planning the week of ${monday.format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH))}. " +
-                            "The calendar updates when it's ready."
-                        val deadline = System.currentTimeMillis() + 20 * 60_000L
-                        while (System.currentTimeMillis() < deadline) {
-                            delay(20_000)
-                            if (driveService.chicagoOverridesVersion() > baseline) {
-                                refreshPlan()
-                                planning = null
-                                snackbar.showSnackbar("The week is planned.")
-                                return@fold
-                            }
-                        }
-                        planning = null
-                        snackbar.showSnackbar("Claude is still working on it. Open the calendar again in a few minutes.")
-                    },
-                    onFailure = {
-                        planning = null
-                        snackbar.showSnackbar("Couldn't save the plan request — ${describe(it)}")
-                    }
-                )
-            }
-        }
+        drive.ensureSignIn { viewModel.submitPlan(monday, directives) }
     }
 
     LaunchedEffect(gymStatus) {
@@ -255,58 +183,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
         if (uri != null) gymViewModel.importSessionFromUri(uri)
     }
 
-    fun runSync() {
-        scope.launch {
-            var stage = "starting"
-            try {
-                val p = prefs ?: return@launch
-                var accessToken = p.stravaAccessToken
-                val nowSec = System.currentTimeMillis() / 1000
-                if (p.stravaRefreshToken.isBlank()) {
-                    stage = "Strava authorization"
-                    busy = "Authorizing with Strava…"
-                    while (StravaAuthBus.codes.tryReceive().isSuccess) { /* drain stale codes */ }
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(StravaService.authorizeUrl(p.stravaClientId))))
-                    val code = withTimeoutOrNull(180_000) { StravaAuthBus.codes.receive() }
-                    if (code.isNullOrBlank()) error("Strava authorization was cancelled or timed out.")
-                    val t = StravaService.exchangeCode(p.stravaClientId, p.stravaClientSecret, code)
-                    prefsManager.saveStravaTokens(t.accessToken, t.refreshToken, t.expiresAt)
-                    accessToken = t.accessToken
-                } else if (p.stravaExpiresAt - 60 <= nowSec) {
-                    stage = "refreshing Strava session"
-                    busy = "Refreshing Strava session…"
-                    val t = StravaService.refresh(p.stravaClientId, p.stravaClientSecret, p.stravaRefreshToken)
-                    prefsManager.saveStravaTokens(t.accessToken, t.refreshToken, t.expiresAt)
-                    accessToken = t.accessToken
-                }
-                stage = "fetching activities from Strava"
-                val from = stravaActs.values.maxOfOrNull { it.date }?.minusDays(3) ?: CAL_SYNC_FROM
-                busy = if (stravaActs.isEmpty()) "Fetching all activities since ${CAL_SYNC_FROM.year}…" else "Fetching new activities…"
-                val after = from.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
-                val fresh = StravaService.listActivitiesAfter(accessToken, after).map { CActivity.fromStrava(it) }
-                val added = fresh.count { it.id !in stravaActs }
-                val merged = stravaActs + fresh.associateBy { it.id }
-                writeCache(cacheFile, merged)
-                stravaActs = merged
-                busy = null
-                snackbar.showSnackbar(
-                    if (added == 0) "Up to date. No new activities." else "$added new activit${if (added == 1) "y" else "ies"} from Strava."
-                )
-            } catch (e: Exception) {
-                busy = null
-                snackbar.showSnackbar("Sync failed while $stage — ${describe(e)}")
-            }
-        }
-    }
-
-    fun startSync() {
-        if (busy != null) return
-        if (prefs?.stravaClientId.isNullOrBlank() || prefs?.stravaClientSecret.isNullOrBlank()) {
-            scope.launch { snackbar.showSnackbar("Add your Strava keys in Settings first.") }
-            return
-        }
-        runSync()
-    }
+    fun startSync() = viewModel.sync()
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -336,8 +213,8 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Reload gym sessions from folder") },
-                                onClick = { menuOpen = false; gymViewModel.reloadFromFolder() }
+                                text = { Text("Sync gym sessions with Drive") },
+                                onClick = { menuOpen = false; gymViewModel.syncWithDrive() }
                             )
                         }
                     }
@@ -372,7 +249,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Sync with Strava to fill the calendar with all your activities since ${CAL_SYNC_FROM.year}.",
+                            "Sync with Strava to fill the calendar with all your activities since ${ActivityStore.SYNC_FROM.year}.",
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -707,7 +584,7 @@ private fun PlanWeekDialog(
                 )
             }
         },
-        confirmButton = { Button(onClick = { onConfirm(monday, text) }) { Text("Save & plan") } },
+        confirmButton = { PrimaryButton("Save & plan", onClick = { onConfirm(monday, text) }) },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

@@ -1,5 +1,8 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.ui.components.rememberDriveAccess
+import com.vibetraining.assistant.data.StravaConnection
+import com.vibetraining.assistant.ui.components.PrimaryButton
 import com.vibetraining.assistant.ui.theme.ScreenTitle
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -84,9 +87,14 @@ fun TrainingScreen(onBack: () -> Unit) {
     var reconcileActivities by remember { mutableStateOf<List<StravaActivity>?>(null) }
     var reconcileWeeks by remember { mutableStateOf<JSONArray?>(null) }
     var reconcileOriginal by remember { mutableStateOf("") }
-    var pendingAuthAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var pendingConsent by remember { mutableStateOf<Intent?>(null) }
-    var afterConsent by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val drive = rememberDriveAccess(
+        snackbar,
+        signInDeclined = "Google sign-in failed",
+        onSignInFailed = { error = it },
+        onConsentDeclined = {
+            if (syncState is SyncState.Loading) syncState = SyncState.Error("Google Drive access was declined. Tap Sync again to retry.")
+        },
+    )
 
     // Activity rating/notes editing.
     var editTarget by remember { mutableStateOf<EditTarget?>(null) }
@@ -108,7 +116,7 @@ fun TrainingScreen(onBack: () -> Unit) {
                 else -> {
                     val e = result.exceptionOrNull()
                     val consent = recoverableConsentIntent(e)
-                    if (consent != null) { afterConsent = { loadHtml() }; pendingConsent = consent }
+                    if (consent != null) drive.handleFailure(e, "Couldn't load the training log") { loadHtml() }
                     else error = "Couldn't load the training log — ${describe(e)}"
                 }
             }
@@ -152,33 +160,7 @@ fun TrainingScreen(onBack: () -> Unit) {
         }
     }
 
-    val googleSignInLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-        val action = pendingAuthAction
-        pendingAuthAction = null
-        if (task.isSuccessful) {
-            action?.invoke()
-        } else {
-            val code = (task.exception as? ApiException)?.statusCode
-            error = "Google sign-in failed" +
-                (code?.let { " (code $it: ${GoogleSignInStatusCodes.getStatusCodeString(it)})" } ?: "")
-        }
-    }
-
-    fun ensureSignIn(then: () -> Unit) {
-        if (driveService.isSignedIn()) {
-            then()
-        } else {
-            pendingAuthAction = then
-            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .requestEmail()
-                .requestScopes(Scope(DriveScopes.DRIVE))
-                .build()
-            googleSignInLauncher.launch(GoogleSignIn.getClient(context, gso).signInIntent)
-        }
-    }
+    fun ensureSignIn(then: () -> Unit) = drive.ensureSignIn(then)
 
     fun loadOrSignIn() = ensureSignIn { loadHtml() }
 
@@ -188,31 +170,8 @@ fun TrainingScreen(onBack: () -> Unit) {
         scope.launch {
             var stage = "starting"
             try {
-                val p = prefs ?: return@launch
-                val clientId = p.stravaClientId
-                val clientSecret = p.stravaClientSecret
-                var accessToken = p.stravaAccessToken
-                val nowSec = System.currentTimeMillis() / 1000
-
-                if (p.stravaRefreshToken.isBlank()) {
-                    stage = "Strava authorization"
-                    syncState = SyncState.Loading("Authorizing with Strava…")
-                    while (StravaAuthBus.codes.tryReceive().isSuccess) { /* drain stale codes */ }
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(StravaService.authorizeUrl(clientId)))
-                    )
-                    val code = withTimeoutOrNull(180_000) { StravaAuthBus.codes.receive() }
-                    if (code.isNullOrBlank()) error("Strava authorization was cancelled or timed out.")
-                    val tokens = StravaService.exchangeCode(clientId, clientSecret, code)
-                    prefsManager.saveStravaTokens(tokens.accessToken, tokens.refreshToken, tokens.expiresAt)
-                    accessToken = tokens.accessToken
-                } else if (p.stravaExpiresAt - 60 <= nowSec) {
-                    stage = "refreshing Strava session"
-                    syncState = SyncState.Loading("Refreshing Strava session…")
-                    val tokens = StravaService.refresh(clientId, clientSecret, p.stravaRefreshToken)
-                    prefsManager.saveStravaTokens(tokens.accessToken, tokens.refreshToken, tokens.expiresAt)
-                    accessToken = tokens.accessToken
-                }
+                stage = "connecting to Strava"
+                val accessToken = StravaConnection.accessToken(context) { syncState = SyncState.Loading(it) }
 
                 stage = "fetching activities from Strava"
                 syncState = SyncState.Loading("Fetching activities from Strava…")
@@ -239,35 +198,12 @@ fun TrainingScreen(onBack: () -> Unit) {
             } catch (e: Exception) {
                 val consent = recoverableConsentIntent(e)
                 if (consent != null) {
-                    afterConsent = { runSync() }
                     syncState = SyncState.Loading("Waiting for Google Drive permission…")
-                    pendingConsent = consent
+                    drive.handleFailure(e, "Sync failed") { runSync() }
                 } else {
                     syncState = SyncState.Error("Sync failed while $stage — ${describe(e)}")
                 }
             }
-        }
-    }
-
-    val consentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val retry = afterConsent
-            afterConsent = null
-            (retry ?: { runSync() }).invoke()
-        } else {
-            afterConsent = null
-            syncState = SyncState.Error(
-                "Google Drive access was declined. Tap Sync again to retry."
-            )
-        }
-    }
-
-    LaunchedEffect(pendingConsent) {
-        pendingConsent?.let { intent ->
-            pendingConsent = null
-            consentLauncher.launch(intent)
         }
     }
 
@@ -488,7 +424,7 @@ fun TrainingScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
-                    Button(onClick = { error = null; loadOrSignIn() }) { Text("Retry") }
+                    PrimaryButton("Retry", onClick = { error = null; loadOrSignIn() })
                 }
                 htmlContent != null -> HtmlWebView(
                     html = htmlContent!!,

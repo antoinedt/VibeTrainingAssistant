@@ -1,5 +1,7 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.ui.components.rememberDriveAccess
+import com.vibetraining.assistant.ui.components.PrimaryButton
 import com.vibetraining.assistant.ui.theme.ScreenTitle
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -44,9 +46,12 @@ fun CompareScreen(onBack: () -> Unit) {
     var firing by remember { mutableStateOf(false) }
     // Banner text while the fired analysis Routine runs on the server; null = idle.
     var analysing by remember { mutableStateOf<String?>(null) }
-    // Drive can demand a one-time consent screen on first access; hold its
-    // recovery intent here and launch it from a LaunchedEffect.
-    var pendingConsent by remember { mutableStateOf<Intent?>(null) }
+    val drive = rememberDriveAccess(
+        snackbar,
+        signInDeclined = "Google sign-in failed",
+        onSignInFailed = { error = it },
+        onConsentDeclined = { error = "Google Drive access was declined. Tap Reload to try again." },
+    )
 
     suspend fun regenerate() {
         loading = true
@@ -60,7 +65,7 @@ fun CompareScreen(onBack: () -> Unit) {
             else -> {
                 val e = result.exceptionOrNull()
                 val consent = recoverableConsentIntent(e)
-                if (consent != null) pendingConsent = consent
+                if (consent != null) drive.handleFailure(e, "Couldn't load the comparison") { scope.launch { regenerate() } }
                 else error = "Couldn't load the comparison — ${describe(e)}"
             }
         }
@@ -107,49 +112,7 @@ fun CompareScreen(onBack: () -> Unit) {
         }
     }
 
-    val signInLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-        if (task.isSuccessful) {
-            scope.launch { regenerate() }
-        } else {
-            val code = (task.exception as? ApiException)?.statusCode
-            error = "Google sign-in failed" +
-                (code?.let { " (code $it: ${GoogleSignInStatusCodes.getStatusCodeString(it)})" } ?: "")
-        }
-    }
-
-    // Launches Drive's consent screen; on approval the load is retried, now with
-    // the granted permission so the Drive read succeeds.
-    val consentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            scope.launch { regenerate() }
-        } else {
-            error = "Google Drive access was declined. Tap Reload to try again."
-        }
-    }
-
-    LaunchedEffect(pendingConsent) {
-        pendingConsent?.let { intent ->
-            pendingConsent = null
-            consentLauncher.launch(intent)
-        }
-    }
-
-    fun loadOrSignIn() {
-        if (driveService.isSignedIn()) {
-            scope.launch { regenerate() }
-        } else {
-            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .requestEmail()
-                .requestScopes(Scope(DriveScopes.DRIVE))
-                .build()
-            signInLauncher.launch(GoogleSignIn.getClient(context, gso).signInIntent)
-        }
-    }
+    fun loadOrSignIn() = drive.ensureSignIn { scope.launch { regenerate() } }
 
     LaunchedEffect(Unit) { loadOrSignIn() }
 
@@ -183,7 +146,7 @@ fun CompareScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
-                    Button(onClick = { error = null; loadOrSignIn() }) { Text("Retry") }
+                    PrimaryButton("Retry", onClick = { error = null; loadOrSignIn() })
                 }
                 htmlContent != null -> HtmlWebView(html = htmlContent!!)
             }

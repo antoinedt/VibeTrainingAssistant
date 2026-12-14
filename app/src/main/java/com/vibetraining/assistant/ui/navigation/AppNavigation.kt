@@ -52,7 +52,11 @@ fun AppNavigation() {
             BikeSection(onBack = { navController.popBackStack() })
         }
         composable(Screen.Gym.route) {
-            GymScreen(onOpenCalendar = { navController.navigate(Screen.Calendar.route) })
+            GymScreen(
+                onBack = { navController.popBackStack() },
+                onOpenSettings = { navController.navigate(Screen.Settings.route) },
+                onOpenCalendar = { navController.navigate(Screen.Calendar.route) }
+            )
         }
         composable(Screen.Calendar.route) {
             ActivityCalendarScreen(onBack = { navController.popBackStack() })
