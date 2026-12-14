@@ -45,8 +45,8 @@ if tap "Client ID"; then
 fi
 shot 01-home; down; shot 02-home-scrolled
 home; tap "Everything done"; sleep 5; shot 03-calendar
-home; down; tap "Archive"; sleep 3; shot 04-archive
-tap "Log Chicago 26"; sleep 5; shot 05-log-chicago-26
+home; down; tap "ARCHIVE"; sleep 3; shot 04-archive
+tap "LOG CHICAGO 26"; sleep 8; shot 05-log-chicago-26
 adb shell input keyevent 4; sleep 2; shot 06-back-to-archive
 adb shell input keyevent 4; sleep 2; shot 07-back-home
 home; tap "Interval sessions"; sleep 4; shot 08-bike-setup
