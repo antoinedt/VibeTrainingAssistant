@@ -146,7 +146,7 @@ fun SessionsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Training Sessions",
+                                text = "TRAINING SESSIONS",
                                 style = MaterialTheme.typography.headlineLarge
                             )
                             Spacer(modifier = Modifier.height(2.dp))

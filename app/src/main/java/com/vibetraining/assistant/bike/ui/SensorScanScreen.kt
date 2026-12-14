@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.bike.ui
 
+import com.vibetraining.assistant.ui.theme.ScreenTitle
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -67,7 +68,7 @@ fun SensorScanScreen(title: String, subtitle: String, sensor: BleSensor, onBack:
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(title) },
+            title = { ScreenTitle(title) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         )
     }) { pad ->

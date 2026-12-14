@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.bike.ui
 
+import com.vibetraining.assistant.ui.theme.ScreenTitle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -96,7 +97,7 @@ fun WorkoutDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(workout.name, maxLines = 1) },
+                title = { ScreenTitle(workout.name) },
                 navigationIcon = { IconButton(onClick = ::leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = { if (custom) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete workout") } },
             )

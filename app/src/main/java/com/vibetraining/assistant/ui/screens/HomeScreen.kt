@@ -4,8 +4,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DirectionsBike
+import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,7 +23,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.vibetraining.assistant.data.PreferencesManager
+import com.vibetraining.assistant.ui.theme.FlagStripes
+import com.vibetraining.assistant.ui.theme.Lake
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,7 +60,7 @@ fun HomeScreen(
                 title = {},
                 actions = {
                     IconButton(onClick = onSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        Icon(Icons.Rounded.Settings, contentDescription = "Settings")
                     }
                 }
             )
@@ -58,70 +71,37 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            ) {
                 Text(
-                    text = "Chicago 2027",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
+                    text = "CHICAGO 2027",
+                    style = MaterialTheme.typography.displayMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+                FlagStripes()
                 Text(
-                    text = "Training Assistant",
-                    fontSize = 16.sp,
+                    text = "TRAINING ASSISTANT",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                MainButton(
-                    label = "Calendar",
-                    description = "Everything done · what's planned",
-                    icon = "📅",
-                    onClick = onCalendar
-                )
-
-                MainButton(
-                    label = "Chicago 2027",
-                    description = "Winter base · Dec–May",
-                    icon = "🏁",
-                    onClick = onChicago
-                )
-
-                MainButton(
-                    label = "Indoor bike",
-                    description = "Interval sessions · side-scroller",
-                    icon = "🚴",
-                    onClick = onBike
-                )
-
-                MainButton(
-                    label = "Training Log",
-                    description = "Berlin W1–W26",
-                    icon = "🏃",
-                    onClick = onTraining
-                )
-
-                MainButton(
-                    label = "Compare",
-                    description = "Montréal · Chicago · Berlin",
-                    icon = "📊",
-                    onClick = onCompare
-                )
-
-                MainButton(
-                    label = "Gym",
-                    description = "VibeGym sessions and workouts",
-                    icon = "🏋️",
-                    onClick = onGym
-                )
+                MainButton("Calendar", "Everything done · what's planned", Icons.Rounded.CalendarMonth, Lake.Blue, onCalendar)
+                MainButton("Chicago 2027", "Winter base · Dec–May", Icons.Rounded.Flag, Lake.Run, onChicago)
+                MainButton("Indoor bike", "Interval sessions · side-scroller", Icons.Rounded.DirectionsBike, Lake.Ride, onBike)
+                MainButton("Training Log", "Berlin W1–W26", Icons.Rounded.DirectionsRun, Lake.Run, onTraining)
+                MainButton("Compare", "Montréal · Chicago · Berlin", Icons.Rounded.BarChart, Lake.Blue, onCompare)
+                MainButton("Gym", "VibeGym sessions and workouts", Icons.Rounded.FitnessCenter, Lake.Gym, onGym)
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -133,37 +113,43 @@ fun HomeScreen(
 private fun MainButton(
     label: String,
     description: String,
-    icon: String,
-    enabled: Boolean = true,
+    icon: ImageVector,
+    tint: Color,
     onClick: () -> Unit
 ) {
-    ElevatedButton(
+    Surface(
         onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(80.dp)
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Start,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)
         ) {
-            Text(text = icon, fontSize = 28.sp)
-            Spacer(modifier = Modifier.width(16.dp))
-            Column {
-                Text(
-                    text = label,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp
-                )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp))
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(text = label.uppercase(), style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = description,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
