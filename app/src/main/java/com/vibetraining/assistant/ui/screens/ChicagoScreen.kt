@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.ui.theme.ScreenTitle
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -229,7 +230,7 @@ fun ChicagoScreen(onBack: () -> Unit) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("Chicago 2027")
+                        ScreenTitle("Chicago 2027")
                         Text(
                             "${ChicagoPlan.daysToRace(today)} days to race day",
                             style = MaterialTheme.typography.labelMedium,

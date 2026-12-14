@@ -1,5 +1,9 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.ui.theme.Lake
+import com.vibetraining.assistant.ui.theme.LakeNumber
+import com.vibetraining.assistant.ui.theme.SectionLabel
+import com.vibetraining.assistant.ui.theme.ScreenTitle
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -78,10 +82,10 @@ import java.util.Locale
 private const val CAL_FILE = "calendar_activities.json"
 private val CAL_SYNC_FROM: LocalDate = LocalDate.of(2025, 1, 1)
 
-private val RUN_COLOR = Color(0xFF2E7D32)
-private val RIDE_COLOR = Color(0xFF1565C0)
-private val GYM_COLOR = Color(0xFFE65100)
-private val OTHER_COLOR = Color(0xFF757575)
+private val RUN_COLOR = Lake.Run
+private val RIDE_COLOR = Lake.Ride
+private val GYM_COLOR = Lake.Gym
+private val OTHER_COLOR = Lake.Other
 
 private fun colorFor(a: CActivity): Color = when {
     a.isRun -> RUN_COLOR
@@ -308,7 +312,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Calendar") },
+                title = { ScreenTitle("Calendar") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -383,11 +387,10 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
                 }
                 Text(
-                    ym.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + ym.year,
+                    (ym.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + ym.year).uppercase(),
                     Modifier.weight(1f),
                     textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.headlineSmall
                 )
                 IconButton(onClick = { month = ym.plusMonths(1).toString() }) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month")
@@ -410,16 +413,15 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
 
             // Selected day
             Text(
-                selDate.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                selDate.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)).uppercase(),
+                style = MaterialTheme.typography.titleLarge
             )
             val plan = ChicagoPlanOverrides.dayPlan(selDate, overrides)
             val selMonday = selDate.with(DayOfWeek.MONDAY)
             overrides.weekNotes[selMonday]?.takeIf { it.isNotBlank() }?.let { note ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("Claude's plan for this week", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        SectionLabel("Claude's plan for this week")
                         Text(note, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -434,14 +436,13 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
             val dayActs = actsByDate[selDate].orEmpty().sortedBy { it.start }
             val dayGym = gymByDate[selDate].orEmpty().sortedBy { it.startedAt }
             if (plan.isNotEmpty()) {
-                Text("Planned · Chicago 2027 week ${ChicagoPlan.weekOf(selDate)}" +
-                    if (ChicagoPlanOverrides.isOverridden(selDate, overrides)) " · planned by Claude" else "", style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SectionLabel("Planned · Chicago 2027 week ${ChicagoPlan.weekOf(selDate)}" +
+                    if (ChicagoPlanOverrides.isOverridden(selDate, overrides)) " · planned by Claude" else "")
                 plan.forEach { p ->
                     ItemRow(plannedColor(p), outlined = true, title = p.title, detail = p.detail)
                 }
             }
-            Text("Done", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionLabel("Done")
             if (dayActs.isEmpty() && dayGym.isEmpty()) {
                 Text(
                     if (selDate.isAfter(today)) "Nothing yet." else "No activity recorded.",
@@ -542,23 +543,24 @@ private fun DayCell(
 ) {
     val shape = RoundedCornerShape(10.dp)
     val bg = when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        isSelected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceContainer
     }
+    val fg = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     Column(
         modifier
             .height(56.dp)
             .clip(shape)
             .background(bg)
-            .then(if (isToday) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
+            .then(if (isToday && !isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             "${d.dayOfMonth}",
-            fontSize = 13.sp,
-            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal
+            style = LakeNumber.Small.copy(fontSize = 17.sp),
+            color = fg
         )
         Spacer(Modifier.weight(1f))
         // Done: filled dots. Planned: rings (only while nothing is done that day).
@@ -622,7 +624,7 @@ private fun MonthSummary(
 private fun SummaryStat(label: String, value: String, sub: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(value, style = LakeNumber.Large)
         if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.labelSmall)
     }
 }
@@ -636,13 +638,14 @@ private fun ItemRow(color: Color, outlined: Boolean, title: String, detail: Stri
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(12.dp).then(
-                    if (outlined) Modifier.border(2.dp, color, CircleShape) else Modifier.clip(CircleShape).background(color)
+                Modifier.width(4.dp).height(36.dp).then(
+                    if (outlined) Modifier.border(1.5.dp, color, RoundedCornerShape(2.dp))
+                    else Modifier.clip(RoundedCornerShape(2.dp)).background(color)
                 )
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(title.uppercase(), style = MaterialTheme.typography.titleMedium)
                 if (detail.isNotBlank()) {
                     Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

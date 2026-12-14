@@ -1,5 +1,7 @@
 package com.vibetraining.assistant.bike.ui
 
+import com.vibetraining.assistant.ui.theme.ScreenTitle
+import com.vibetraining.assistant.ui.theme.SectionLabel
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -123,7 +125,7 @@ fun BikeSetupScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Indoor bike") },
+                title = { ScreenTitle("Indoor bike") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             )
         },
@@ -205,7 +207,7 @@ fun BikeSetupScreen(
                 }
             }
             next?.let { (date, w) ->
-                item { Text("Next planned session", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+                item { SectionLabel("Next planned session") }
                 item {
                     val badge = when (date) {
                         today -> "Today"
@@ -215,7 +217,7 @@ fun BikeSetupScreen(
                     WorkoutRow(w, badge, selected.id == w.id, { onSelect(w) }, { openDetail(w) })
                 }
             }
-            item { Text("Other workouts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+            item { SectionLabel("Other workouts") }
             item {
                 PickerDropdown(
                     options = others.map { it.id to (if (CustomWorkouts.isCustom(it)) "Mine · " else "") + it.name },

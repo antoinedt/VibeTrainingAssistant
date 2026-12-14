@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.ui.theme.ScreenTitle
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -156,7 +157,7 @@ fun CompareScreen(onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Cycle Comparison") },
+                title = { ScreenTitle("Cycle Comparison") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

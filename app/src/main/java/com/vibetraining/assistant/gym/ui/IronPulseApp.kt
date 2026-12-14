@@ -350,7 +350,7 @@ private fun FolderSetupScreen(
                 }
 
                 Text(
-                    text = "Choose Your VibeGym Folder",
+                    text = "CHOOSE YOUR VIBEGYM FOLDER",
                     style = MaterialTheme.typography.headlineMedium,
                     textAlign = TextAlign.Center
                 )

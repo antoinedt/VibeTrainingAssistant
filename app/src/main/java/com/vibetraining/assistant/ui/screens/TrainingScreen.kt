@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.ui.theme.ScreenTitle
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -458,7 +459,7 @@ fun TrainingScreen(onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Training Log") },
+                title = { ScreenTitle("Training Log") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

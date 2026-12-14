@@ -1,5 +1,7 @@
 package com.vibetraining.assistant.bike.ui
 
+import com.vibetraining.assistant.ui.theme.Lake
+import com.vibetraining.assistant.ui.theme.Barlow
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -57,12 +59,12 @@ import com.vibetraining.assistant.bike.session.StepStatus
 
 /** Power zone colour for a step's share of FTP. */
 fun zoneColor(frac: Double): Color = when {
-    frac < 0.56 -> Color(0xFF8A8FA3)
-    frac < 0.76 -> Color(0xFF3B8FE0)
-    frac < 0.91 -> Color(0xFF3FB950)
-    frac < 1.06 -> Color(0xFFF2C230)
-    frac < 1.21 -> Color(0xFFF0883E)
-    else -> Color(0xFFE5484D)
+    frac < 0.56 -> Lake.Other
+    frac < 0.76 -> Lake.Blue
+    frac < 0.91 -> Lake.Green
+    frac < 1.06 -> Lake.Yellow
+    frac < 1.21 -> Lake.Orange
+    else -> Lake.Red
 }
 
 fun clock(sec: Long): String = if (sec >= 3600) "%d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60)
@@ -112,8 +114,8 @@ fun BikeRideScreen(engine: IndoorRideEngine, theme: String, rider: String, steps
         if (trainerState != TrainerConnectionState.Connected) {
             Text(
                 "No trainer connected: this is a demo ride.",
-                color = Color(0xFFFFD24A), fontSize = 13.sp,
-                modifier = Modifier.fillMaxWidth().background(Color(0xFF2A2412)).padding(horizontal = 12.dp, vertical = 4.dp),
+                color = Lake.Yellow, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().background(Lake.YellowDeep).padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
     }
@@ -124,53 +126,53 @@ fun BikeRideScreen(engine: IndoorRideEngine, theme: String, rider: String, steps
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${kindLabel(s.blockKind)} · step ${w.activeIndex + 1} of ${w.steps.size}",
-                    color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                    color = Lake.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                 )
-                Text("${clock(active.remainingSeconds.toLong())} left", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("${clock(active.remainingSeconds.toLong())} left", color = Lake.Text, fontSize = 26.sp, fontFamily = Barlow, fontWeight = FontWeight.ExtraBold)
             }
             LinearProgressIndicator(
                 progress = { doneFrac.coerceIn(0f, 1f) },
                 color = zoneColor(active.ftpFraction),
-                trackColor = Color(0xFF2A2A3D),
+                trackColor = Lake.Surface2,
                 modifier = Modifier.fillMaxWidth().height(6.dp),
             )
         } else if (w?.completed == true) {
-            Text("Workout done. Keep spinning or tap Finish.", color = Color(0xFF3FB950), fontWeight = FontWeight.SemiBold)
+            Text("Workout done. Keep spinning or tap Finish.", color = Lake.Green, fontWeight = FontWeight.SemiBold)
         }
     }
     val bigNumbers = @Composable {
         // Big numbers
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val powerColor = when {
-                target <= 0 -> Color.White
-                s.underTarget -> Color(0xFFE5484D)
-                s.powerWatts > target * 1.08 -> Color(0xFFF2C230)
-                else -> Color(0xFF3FB950)
+                target <= 0 -> Lake.Text
+                s.underTarget -> Lake.Red
+                s.powerWatts > target * 1.08 -> Lake.Yellow
+                else -> Lake.Green
             }
             Metric("Power", "${s.powerWatts}", "W", powerColor, Modifier.weight(1.3f), big = true)
-            Metric("Target", if (target > 0) "$target" else "–", "W", Color.White, Modifier.weight(1f), big = true)
+            Metric("Target", if (target > 0) "$target" else "–", "W", Lake.Text, Modifier.weight(1f), big = true)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Metric("Cadence", "${s.cadenceRpm}", "rpm", Color.White, Modifier.weight(1f))
-            Metric("Heart rate", if (s.heartRate > 0) "${s.heartRate}" else "–", "bpm", Color(0xFFFF7A90), Modifier.weight(1f))
-            Metric("Time", clock(s.elapsedSeconds), "", Color.White, Modifier.weight(1f))
+            Metric("Cadence", "${s.cadenceRpm}", "rpm", Lake.Text, Modifier.weight(1f))
+            Metric("Heart rate", if (s.heartRate > 0) "${s.heartRate}" else "–", "bpm", Lake.RedSoft, Modifier.weight(1f))
+            Metric("Time", clock(s.elapsedSeconds), "", Lake.Text, Modifier.weight(1f))
         }
     }
     val gearsRow = @Composable {
         // Gears or ERG
         if (engine.mode == ResistanceMode.GEARS) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { engine.shiftDown() }, modifier = Modifier.weight(1f).height(56.dp)) { Text("Easier", fontSize = 18.sp) }
+                FilledTonalButton(onClick = { engine.shiftDown() }, modifier = Modifier.weight(1f).height(56.dp)) { Text("EASIER", fontSize = 22.sp, fontFamily = Barlow, fontWeight = FontWeight.Bold) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(80.dp)) {
-                    Text("Gear", color = Color(0xFFA9A9C2), fontSize = 12.sp)
-                    Text("${s.gear}/${s.gearCount}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Gear", color = Lake.Muted, fontSize = 12.sp)
+                    Text("${s.gear}/${s.gearCount}", color = Lake.Text, fontSize = 28.sp, fontFamily = Barlow, fontWeight = FontWeight.ExtraBold)
                 }
-                FilledTonalButton(onClick = { engine.shiftUp() }, modifier = Modifier.weight(1f).height(56.dp)) { Text("Harder", fontSize = 18.sp) }
+                FilledTonalButton(onClick = { engine.shiftUp() }, modifier = Modifier.weight(1f).height(56.dp)) { Text("HARDER", fontSize = 22.sp, fontFamily = Barlow, fontWeight = FontWeight.Bold) }
             }
         } else {
             Text(
                 "ERG: the trainer holds $target W for you.",
-                color = Color(0xFFA9A9C2), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                color = Lake.Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -184,7 +186,7 @@ fun BikeRideScreen(engine: IndoorRideEngine, theme: String, rider: String, steps
                         Box(
                             Modifier.fillMaxWidth().fillMaxHeight(h)
                                 .background(zoneColor(st.ftpFraction).copy(alpha = if (st.status == StepStatus.DONE) 0.45f else 1f))
-                                .then(if (st.status == StepStatus.ACTIVE) Modifier.border(2.dp, Color.White) else Modifier)
+                                .then(if (st.status == StepStatus.ACTIVE) Modifier.border(2.dp, Lake.Text) else Modifier)
                         )
                     }
                 }
@@ -213,7 +215,7 @@ fun BikeRideScreen(engine: IndoorRideEngine, theme: String, rider: String, steps
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     if (landscape) {
         // Game as large as the height allows on the left, the numbers beside it.
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0E0E16)).systemBarsPadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Lake.NavyDeep).systemBarsPadding()) {
             val gameW = minOf(maxWidth * 0.6f, maxHeight * (16f / 9f))
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(gameW).fillMaxHeight()) {
@@ -240,7 +242,7 @@ fun BikeRideScreen(engine: IndoorRideEngine, theme: String, rider: String, steps
         }
     } else {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF0E0E16)).systemBarsPadding()
+            Modifier.fillMaxSize().background(Lake.NavyDeep).systemBarsPadding()
                 .verticalScroll(rememberScrollState())
         ) {
             game(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
@@ -271,12 +273,12 @@ fun BikeRideScreen(engine: IndoorRideEngine, theme: String, rider: String, steps
 @Composable
 private fun Metric(label: String, value: String, unit: String, color: Color, modifier: Modifier, big: Boolean = false) {
     Column(
-        modifier.background(Color(0xFF1A1A28), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+        modifier.background(Lake.Surface, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
-        Text(label, color = Color(0xFFA9A9C2), fontSize = 12.sp)
+        Text(label.uppercase(), color = Lake.Blue, fontSize = 13.sp, fontFamily = Barlow, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = color, fontSize = if (big) 40.sp else 24.sp, fontWeight = FontWeight.Bold)
-            if (unit.isNotEmpty()) Text(" $unit", color = Color(0xFFA9A9C2), fontSize = 13.sp, modifier = Modifier.padding(bottom = if (big) 8.dp else 4.dp))
+            Text(value, color = color, fontSize = if (big) 52.sp else 32.sp, fontFamily = Barlow, fontWeight = FontWeight.ExtraBold)
+            if (unit.isNotEmpty()) Text(" $unit", color = Lake.Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = if (big) 8.dp else 4.dp))
         }
     }
 }
@@ -284,7 +286,7 @@ private fun Metric(label: String, value: String, unit: String, color: Color, mod
 @Composable
 private fun SmallStat(label: String, value: String) {
     Column {
-        Text(label, color = Color(0xFFA9A9C2), fontSize = 11.sp)
-        Text(value, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text(label.uppercase(), color = Lake.Blue, fontSize = 12.sp, fontFamily = Barlow, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Text(value, color = Lake.Text, fontSize = 19.sp, fontFamily = Barlow, fontWeight = FontWeight.Bold)
     }
 }

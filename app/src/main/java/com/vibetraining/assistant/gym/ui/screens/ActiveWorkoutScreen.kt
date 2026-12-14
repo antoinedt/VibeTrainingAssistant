@@ -90,6 +90,7 @@ import com.vibetraining.assistant.gym.ui.theme.CyanContainer
 import com.vibetraining.assistant.gym.ui.theme.EmeraldSuccess
 import com.vibetraining.assistant.gym.ui.theme.ObsidianBg
 import com.vibetraining.assistant.gym.ui.theme.OnAccent
+import com.vibetraining.assistant.gym.ui.theme.OnCyan
 import com.vibetraining.assistant.gym.ui.theme.RoseDanger
 import com.vibetraining.assistant.gym.ui.theme.SlateCard
 import com.vibetraining.assistant.gym.ui.theme.SlateElevated
@@ -767,12 +768,12 @@ private fun PausePhaseContent(
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = CyanAccent,
-                contentColor = OnAccent
+                contentColor = OnCyan
             )
         ) {
             Icon(Icons.Rounded.SkipNext, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Skip Pause & Continue", style = MaterialTheme.typography.titleMedium, color = OnAccent, fontWeight = FontWeight.Bold)
+            Text("Skip Pause & Continue", style = MaterialTheme.typography.titleMedium, color = OnCyan, fontWeight = FontWeight.Bold)
         }
     }
 }

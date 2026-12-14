@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.bike.ui
 
+import com.vibetraining.assistant.ui.theme.ScreenTitle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -111,7 +112,7 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Ride done") }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(title = { ScreenTitle("Ride done") }) }) { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
