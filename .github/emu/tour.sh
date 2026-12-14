@@ -51,10 +51,10 @@ home; tap "Interval sessions"; sleep 4; shot 09-bike-setup; down; shot 10-bike-s
 adb shell input swipe 540 700 540 1800 300; sleep 1; tap "START" && { sleep 20; shot 11b-ride; adb shell input keyevent 4; sleep 2; shot 11c-after-back; }
 home; tap "Berlin W1"; sleep 5; shot 12-training
 home; down; tap "Montr"; sleep 5; shot 13-compare
-home; down; tap "VibeGym sessions"; sleep 4; shot 14-gym-gate; tap "Browse Read-Only for Now"; sleep 3; shot 15-gym-sessions
+home; down; tap "VibeGym sessions"; sleep 6; shot 15-gym-sessions
 down; shot 16-gym-sessions-scrolled; adb shell input swipe 540 700 540 1800 300
 tap "Exercises"; sleep 3; shot 17-gym-exercises
-tap "Gym settings"; sleep 3; shot 18-gym-settings; down; down; shot 18b-gym-settings-section; down; shot 18c-settings-more
+tap "Gym settings"; sleep 3; shot 18-gym-settings; down; down; shot 18b-gym-settings-section; down; down; down; shot 18c-gym-storage; down; down; shot 18d-gym-storage-more
 home; tap "Settings"; sleep 3; shot 19-settings
 adb logcat -d > shots/logcat.txt
 exit 0
