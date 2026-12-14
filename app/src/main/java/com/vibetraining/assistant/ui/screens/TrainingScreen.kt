@@ -395,7 +395,7 @@ fun TrainingScreen(onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { ScreenTitle("Log Chicago 26") },
+                title = { ScreenTitle("Log Chicago 26", fontSize = 21.sp) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
