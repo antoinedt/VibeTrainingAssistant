@@ -1,5 +1,7 @@
 package com.vibetraining.assistant.bike.ui
 
+import androidx.compose.ui.unit.sp
+import com.vibetraining.assistant.ui.components.PrimaryButton
 import com.vibetraining.assistant.ui.theme.ScreenTitle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -114,8 +116,9 @@ fun WorkoutDetailScreen(
                     },
                     enabled = valid && changed,
                     modifier = Modifier.weight(1f).height(56.dp),
-                ) { Text("Save") }
-                Button(onClick = { showSaveAs = true }, enabled = valid, modifier = Modifier.weight(1f).height(56.dp)) { Text("Save as…") }
+                    shape = MaterialTheme.shapes.medium,
+                ) { Text("SAVE", fontFamily = com.vibetraining.assistant.ui.theme.Barlow, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                PrimaryButton("Save as…", onClick = { showSaveAs = true }, enabled = valid, modifier = Modifier.weight(1f), tall = true)
             }
         },
     ) { pad ->

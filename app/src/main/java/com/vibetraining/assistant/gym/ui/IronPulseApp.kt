@@ -28,9 +28,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import com.vibetraining.assistant.ui.theme.ScreenTitle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -58,7 +62,6 @@ import com.vibetraining.assistant.gym.ui.screens.ActiveWorkoutScreen
 import com.vibetraining.assistant.gym.ui.screens.ExercisesScreen
 import com.vibetraining.assistant.gym.ui.screens.SessionEditorScreen
 import com.vibetraining.assistant.gym.ui.screens.SessionsScreen
-import com.vibetraining.assistant.gym.ui.screens.SettingsScreen
 import com.vibetraining.assistant.gym.ui.theme.AmberContainer
 import com.vibetraining.assistant.gym.ui.theme.AmberWarning
 import com.vibetraining.assistant.gym.ui.theme.BorderSubtle
@@ -73,14 +76,19 @@ import com.vibetraining.assistant.gym.ui.theme.TextMuted
 import com.vibetraining.assistant.gym.ui.theme.TextPrimary
 import com.vibetraining.assistant.gym.ui.theme.TextSecondary
 
-private enum class MainTab(val label: String, val icon: ImageVector) {
-    SESSIONS("Sessions", Icons.Rounded.PlayCircle),
-    EXERCISES("Exercises", Icons.Rounded.FitnessCenter),
-    SETTINGS("Settings", Icons.Rounded.Settings)
+private enum class MainTab(val label: String) {
+    SESSIONS("Sessions"),
+    EXERCISES("Exercises")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
+fun IronPulseApp(
+    viewModel: GymViewModel,
+    onBack: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {},
+) {
     val templates by viewModel.templates.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val completedSessions by viewModel.completedSessions.collectAsState()
@@ -206,25 +214,20 @@ fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
                 Scaffold(
                     containerColor = ObsidianBg,
                     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                    bottomBar = {
-                        NavigationBar(containerColor = SlateSurface) {
-                            MainTab.entries.forEach { tab ->
-                                val selected = currentTab == tab
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { currentTab = tab },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = CoralPrimary,
-                                        selectedTextColor = CoralPrimary,
-                                        indicatorColor = CoralContainer,
-                                        unselectedIconColor = TextMuted,
-                                        unselectedTextColor = TextMuted
-                                    )
-                                )
+                    topBar = {
+                        TopAppBar(
+                            title = { ScreenTitle("Gym") },
+                            navigationIcon = {
+                                IconButton(onClick = onBack) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
+                            },
+                            actions = {
+                                IconButton(onClick = onOpenSettings) {
+                                    Icon(Icons.Rounded.Settings, contentDescription = "Gym settings")
+                                }
                             }
-                        }
+                        )
                     }
                 ) { innerPadding ->
                     Column(
@@ -257,6 +260,16 @@ fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
                             }
                         }
 
+                        TabRow(selectedTabIndex = currentTab.ordinal) {
+                            MainTab.entries.forEach { tab ->
+                                Tab(
+                                    selected = currentTab == tab,
+                                    onClick = { currentTab = tab },
+                                    text = { Text(tab.label) }
+                                )
+                            }
+                        }
+
                         Box(modifier = Modifier.weight(1f)) {
                             when (currentTab) {
                                 MainTab.SESSIONS -> SessionsScreen(
@@ -282,20 +295,8 @@ fun IronPulseApp(viewModel: GymViewModel, onOpenCalendar: () -> Unit = {}) {
                                     accessibleEquipment = settings.accessibleEquipment,
                                     onlyMyEquipment = settings.onlyShowMyEquipment,
                                     onToggleOnlyMyEquipment = { viewModel.setOnlyShowMyEquipment(it) },
-                                    onOpenSettings = { currentTab = MainTab.SETTINGS },
+                                    onOpenSettings = onOpenSettings,
                                     lastWeightProvider = { exId -> viewModel.lastLoggedWeightForExercise(exId) }
-                                )
-
-                                MainTab.SETTINGS -> SettingsScreen(
-                                    settings = settings,
-                                    saveFolder = saveFolder,
-                                    onToggleEquipment = { viewModel.toggleEquipment(it) },
-                                    onApplyEquipmentPreset = { set, label -> viewModel.setAccessibleEquipment(set, label) },
-                                    onToggleOnlyMyEquipment = { viewModel.setOnlyShowMyEquipment(it) },
-                                    onChangeDefaultWeightUnit = { viewModel.setDefaultWeightUnit(it) },
-                                    onSelectSaveFolder = { folderPickerLauncher.launch(null) },
-                                    onReloadFromFolder = { viewModel.reloadFromFolder() },
-                                    onRestoreStarterTemplates = { viewModel.restoreStarterTemplates() }
                                 )
                             }
                         }

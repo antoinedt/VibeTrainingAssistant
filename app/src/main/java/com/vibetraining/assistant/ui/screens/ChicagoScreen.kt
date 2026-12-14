@@ -1,5 +1,7 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.ui.components.SecondaryButton
+import com.vibetraining.assistant.ui.components.LakeChip
 import com.vibetraining.assistant.ui.theme.ScreenTitle
 import android.app.Activity
 import android.content.Intent
@@ -421,10 +423,11 @@ private fun WeekTab(
             placeholder = { Text("Sleep, stress, weather, how the week felt") },
             minLines = 2
         )
-        Button(
+        SecondaryButton(
+            "Save note",
             onClick = { onSaveNote(note.trim()) },
             enabled = note.trim() != log.notes[week.n].orEmpty()
-        ) { Text("Save note") }
+        )
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -565,7 +568,7 @@ private fun CheckInDialog(
                 Text("Session", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Kind.choices.forEach { k ->
-                        FilterChip(selected = type == k, onClick = { type = k }, label = { Text(Kind.label(k)) })
+                        LakeChip(Kind.label(k), selected = type == k, onClick = { type = k })
                     }
                 }
                 Text("Effort ${effort.toInt()}/10", style = MaterialTheme.typography.labelLarge)
@@ -576,10 +579,10 @@ private fun CheckInDialog(
                     Text("Where", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Hip", "Calf", "Knee", "Foot", "Back", "Other").forEach { spot ->
-                            FilterChip(
+                            LakeChip(
+                                spot,
                                 selected = spot in where,
-                                onClick = { where = if (spot in where) where - spot else where + spot },
-                                label = { Text(spot) }
+                                onClick = { where = if (spot in where) where - spot else where + spot }
                             )
                         }
                     }

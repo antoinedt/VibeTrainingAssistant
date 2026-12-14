@@ -36,6 +36,9 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import com.vibetraining.assistant.ui.components.PrimaryButton
+import com.vibetraining.assistant.ui.components.SecondaryButton
+import com.vibetraining.assistant.ui.theme.SectionLabel
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -145,10 +148,7 @@ fun SessionsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "TRAINING SESSIONS",
-                                style = MaterialTheme.typography.headlineLarge
-                            )
+                            SectionLabel("Your sessions")
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "${filteredTemplates.size} of ${templates.size} routines • Tap a card to preview",
@@ -169,26 +169,7 @@ fun SessionsScreen(
                     }
 
                     // Prominent New Session button at top
-                    Button(
-                        onClick = onCreateSession,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = CoralPrimary,
-                            contentColor = OnAccent
-                        )
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "New Session",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = OnAccent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    PrimaryButton("New session", onClick = onCreateSession, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Add)
 
                     // Compact active filter indicator bar when equipment or category filters are active
                     if (activeFilterCount > 0) {
@@ -522,19 +503,7 @@ private fun SessionCategoryFilterDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CoralPrimary,
-                        contentColor = OnAccent
-                    )
-                ) {
-                    Text("Apply Filters", fontWeight = FontWeight.Bold)
-                }
+                PrimaryButton("Apply filters", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -773,35 +742,8 @@ private fun SessionTemplateCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedButton(
-                    onClick = onEdit,
-                    modifier = Modifier.height(46.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Edit", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                }
-                Button(
-                    onClick = onStart,
-                    enabled = template.exercises.isNotEmpty(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CoralPrimary,
-                        contentColor = OnAccent
-                    )
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Start Session",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                SecondaryButton("Edit", onClick = onEdit, icon = Icons.Rounded.Edit)
+                PrimaryButton("Start session", onClick = onStart, modifier = Modifier.weight(1f), icon = Icons.Rounded.PlayArrow, enabled = template.exercises.isNotEmpty())
             }
         }
     }
@@ -1055,36 +997,8 @@ private fun SessionDetailDialog(
                         .padding(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onEdit,
-                        modifier = Modifier.height(50.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Edit", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    }
-                    Button(
-                        onClick = onStart,
-                        enabled = template.exercises.isNotEmpty(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = CoralPrimary,
-                            contentColor = OnAccent
-                        )
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Start Session",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = OnAccent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    SecondaryButton("Edit", onClick = onEdit, icon = Icons.Rounded.Edit)
+                    PrimaryButton("Start session", onClick = onStart, modifier = Modifier.weight(1f), icon = Icons.Rounded.PlayArrow, enabled = template.exercises.isNotEmpty())
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.ui.components.PrimaryButton
 import com.vibetraining.assistant.ui.theme.Lake
 import com.vibetraining.assistant.ui.theme.LakeNumber
 import com.vibetraining.assistant.ui.theme.SectionLabel
@@ -707,7 +708,7 @@ private fun PlanWeekDialog(
                 )
             }
         },
-        confirmButton = { Button(onClick = { onConfirm(monday, text) }) { Text("Save & plan") } },
+        confirmButton = { PrimaryButton("Save & plan", onClick = { onConfirm(monday, text) }) },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

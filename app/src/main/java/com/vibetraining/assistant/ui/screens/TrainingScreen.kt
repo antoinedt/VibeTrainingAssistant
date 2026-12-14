@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.ui.components.PrimaryButton
 import com.vibetraining.assistant.ui.theme.ScreenTitle
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -488,7 +489,7 @@ fun TrainingScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
-                    Button(onClick = { error = null; loadOrSignIn() }) { Text("Retry") }
+                    PrimaryButton("Retry", onClick = { error = null; loadOrSignIn() })
                 }
                 htmlContent != null -> HtmlWebView(
                     html = htmlContent!!,

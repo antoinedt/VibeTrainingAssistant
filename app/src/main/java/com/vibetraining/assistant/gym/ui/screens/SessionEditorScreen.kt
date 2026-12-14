@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.gym.ui.screens
 
+import com.vibetraining.assistant.ui.components.LakeChip
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -255,15 +256,7 @@ fun SessionEditorScreen(
                             Text("Session Type", style = MaterialTheme.typography.titleMedium)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(SessionCategory.entries) { cat ->
-                                    FilterChip(
-                                        selected = category == cat,
-                                        onClick = { category = cat },
-                                        label = { Text(cat.displayName, fontWeight = FontWeight.SemiBold) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = if (cat == SessionCategory.RUNNERS) CyanContainer else CoralContainer,
-                                            selectedLabelColor = if (cat == SessionCategory.RUNNERS) CyanAccent else CoralPrimary
-                                        )
-                                    )
+                                    LakeChip(cat.displayName, selected = category == cat, onClick = { category = cat })
                                 }
                             }
                         }
@@ -276,15 +269,7 @@ fun SessionEditorScreen(
                             Text("Weight Unit", style = MaterialTheme.typography.titleMedium)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 WeightUnit.entries.forEach { unit ->
-                                    FilterChip(
-                                        selected = weightUnit == unit,
-                                        onClick = { weightUnit = unit },
-                                        label = { Text(unit.label.uppercase(), fontWeight = FontWeight.Bold) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = CoralContainer,
-                                            selectedLabelColor = CoralPrimary
-                                        )
-                                    )
+                                    LakeChip(unit.label.uppercase(), selected = weightUnit == unit, onClick = { weightUnit = unit })
                                 }
                             }
                         }

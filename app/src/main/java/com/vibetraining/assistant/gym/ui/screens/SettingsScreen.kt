@@ -1,5 +1,6 @@
 package com.vibetraining.assistant.gym.ui.screens
 
+import com.vibetraining.assistant.ui.components.LakeChip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,7 +74,7 @@ import com.vibetraining.assistant.gym.ui.theme.TextPrimary
 import com.vibetraining.assistant.gym.ui.theme.TextSecondary
 
 @Composable
-fun SettingsScreen(
+fun GymSettingsSection(
     settings: AppSettings,
     saveFolder: SaveFolderInfo?,
     onToggleEquipment: (Equipment) -> Unit,
@@ -85,53 +86,13 @@ fun SettingsScreen(
     onRestoreStarterTemplates: () -> Unit
 ) {
     var equipmentExpanded by remember { mutableStateOf(true) }
-    val context = LocalContext.current
-    val (versionName, versionCode) = remember(context) {
-        runCatching {
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                info.longVersionCode
-            } else {
-                @Suppress("DEPRECATION")
-                info.versionCode.toLong()
-            }
-            (info.versionName ?: "1.0.0") to code
-        }.getOrElse { "1.6.1" to 9L }
-    }
-
     val matchingExerciseCount = remember(settings.accessibleEquipment) {
         ExerciseCatalog.all.count { it.isAccessibleWith(settings.accessibleEquipment) }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("SETTINGS", style = MaterialTheme.typography.headlineLarge)
-                    MetricPill(
-                        text = "v$versionName (Build $versionCode)",
-                        bg = CyanContainer,
-                        fg = CyanAccent
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Configure your available gym equipment, exercise filters, and storage.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // 1. Collapsible Accessible Equipment Checklist (First section in Settings)
-        item {
+        Column {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -306,7 +267,7 @@ fun SettingsScreen(
         }
 
         // 2. Exercise Proposal & Display Filter Mode
-        item {
+        Column {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -350,7 +311,7 @@ fun SettingsScreen(
         }
 
         // 3. Default Weight Unit
-        item {
+        Column {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -371,15 +332,7 @@ fun SettingsScreen(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         WeightUnit.entries.forEach { unit ->
-                            FilterChip(
-                                selected = settings.defaultWeightUnit == unit,
-                                onClick = { onChangeDefaultWeightUnit(unit) },
-                                label = { Text(unit.label.uppercase(), fontWeight = FontWeight.Bold) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = CoralContainer,
-                                    selectedLabelColor = CoralPrimary
-                                )
-                            )
+                            LakeChip(unit.label.uppercase(), selected = settings.defaultWeightUnit == unit, onClick = { onChangeDefaultWeightUnit(unit) })
                         }
                     }
                 }
@@ -387,7 +340,7 @@ fun SettingsScreen(
         }
 
         // 4. JSON Folder & Starter Sessions Management
-        item {
+        Column {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -460,67 +413,6 @@ fun SettingsScreen(
                     }
                 }
             }
-        }
-
-        // 5. About & App Version Card
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp)),
-                colors = CardDefaults.cardColors(containerColor = SlateCard),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("About VibeGym", style = MaterialTheme.typography.titleLarge)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("App Version", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = "v$versionName",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = CoralPrimary
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Build Number", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = "#$versionCode",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Exercise Library", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = "${ExerciseCatalog.all.size} exercises",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Package", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = context.packageName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextMuted
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

@@ -1,6 +1,15 @@
 package com.vibetraining.assistant.ui.screens
 
 import com.vibetraining.assistant.ui.theme.ScreenTitle
+import com.vibetraining.assistant.ui.theme.SectionLabel
+import com.vibetraining.assistant.ui.components.PrimaryButton
+import com.vibetraining.assistant.ui.components.SecondaryButton
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.vibetraining.assistant.gym.ui.GymViewModel
+import com.vibetraining.assistant.gym.ui.screens.GymSettingsSection
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +36,17 @@ fun SettingsScreen(onBack: () -> Unit) {
     val prefsManager = remember { PreferencesManager(context) }
     val scope = rememberCoroutineScope()
     val snackbarHost = remember { SnackbarHostState() }
+
+    val gym: GymViewModel = viewModel(viewModelStoreOwner = context as ComponentActivity)
+    val gymSettings by gym.settings.collectAsState()
+    val gymFolder by gym.saveFolder.collectAsState()
+    val gymStatus by gym.statusMessage.collectAsState()
+    val gymFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) gym.onSaveFolderSelected(uri)
+    }
+    LaunchedEffect(gymStatus) {
+        gymStatus?.let { snackbarHost.showSnackbar(it); gym.clearStatusMessage() }
+    }
 
     val updateState by AppUpdater.state.collectAsState()
     val updateAvailable by AppUpdater.available.collectAsState()
@@ -68,14 +88,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = "Strava API",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+            SectionLabel("Strava")
             Text(
                 text = "Create an app at strava.com/settings/api to get your Client ID and Secret.",
                 style = MaterialTheme.typography.bodySmall,
@@ -107,7 +123,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Button(
+            PrimaryButton(
+                "Save",
                 onClick = {
                     scope.launch {
                         prefsManager.saveStravaCredentials(clientId.trim(), clientSecret.trim())
@@ -116,30 +133,20 @@ fun SettingsScreen(onBack: () -> Unit) {
                 },
                 enabled = hasChanges,
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Save")
-            }
+            )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
+            SectionLabel("Google Drive")
             Text(
-                text = "Google Drive",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "Drive access uses your Google account sign-in on the Training and Compare screens.",
+                text = "Your training files live in the VibeTrainingAssistant folder. Sign in with Google the first time a section asks.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-            Text(
-                text = "Coach Review",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+            SectionLabel("Coach review")
             Text(
                 text = "Create a routine at claude.ai/code/routines with an API trigger, then " +
                     "paste its /fire URL and token here. The Coach Review button uses them to " +
@@ -173,7 +180,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Button(
+            PrimaryButton(
+                "Save",
                 onClick = {
                     scope.launch {
                         prefsManager.saveCoachTrigger(coachUrl.trim(), coachToken.trim())
@@ -182,12 +190,24 @@ fun SettingsScreen(onBack: () -> Unit) {
                 },
                 enabled = coachChanged,
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Save")
-            }
+            )
 
-            HorizontalDivider()
-            Text("App version", style = MaterialTheme.typography.titleMedium)
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            SectionLabel("Gym")
+            GymSettingsSection(
+                settings = gymSettings,
+                saveFolder = gymFolder,
+                onToggleEquipment = { gym.toggleEquipment(it) },
+                onApplyEquipmentPreset = { set, label -> gym.setAccessibleEquipment(set, label) },
+                onToggleOnlyMyEquipment = { gym.setOnlyShowMyEquipment(it) },
+                onChangeDefaultWeightUnit = { gym.setDefaultWeightUnit(it) },
+                onSelectSaveFolder = { gymFolderPicker.launch(null) },
+                onReloadFromFolder = { gym.reloadFromFolder() },
+                onRestoreStarterTemplates = { gym.restoreStarterTemplates() }
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            SectionLabel("App version")
             Text("You have ${AppUpdater.currentVersion(context)}.")
             val updateLine = when (val u = updateState) {
                 UpdateState.Checking -> "Checking for updates…"
@@ -199,9 +219,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
             updateLine?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { AppUpdater.check(context) }) { Text("Check for updates") }
+                SecondaryButton("Check for updates", onClick = { AppUpdater.check(context) })
                 if (updateAvailable != null) {
-                    Button(onClick = { AppUpdater.update(context) }) { Text("Update") }
+                    PrimaryButton("Update", onClick = { AppUpdater.update(context) })
                 }
             }
         }

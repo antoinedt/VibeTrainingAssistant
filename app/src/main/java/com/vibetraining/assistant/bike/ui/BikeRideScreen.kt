@@ -1,5 +1,7 @@
 package com.vibetraining.assistant.bike.ui
 
+import com.vibetraining.assistant.ui.components.PrimaryButton
+import com.vibetraining.assistant.ui.components.SecondaryButton
 import com.vibetraining.assistant.ui.theme.Lake
 import com.vibetraining.assistant.ui.theme.Barlow
 import android.content.res.Configuration
@@ -204,11 +206,11 @@ fun BikeRideScreen(engine: IndoorRideEngine, theme: String, rider: String, steps
     val controls = @Composable {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (s.status == RideStatus.Paused) {
-                Button(onClick = { engine.resume() }, modifier = Modifier.weight(1f)) { Text("Resume") }
+                PrimaryButton("Resume", onClick = { engine.resume() }, modifier = Modifier.weight(1f))
             } else {
-                OutlinedButton(onClick = { engine.pause() }, modifier = Modifier.weight(1f)) { Text("Pause") }
+                SecondaryButton("Pause", onClick = { engine.pause() }, modifier = Modifier.weight(1f))
             }
-            OutlinedButton(onClick = { confirmEnd = true }, modifier = Modifier.weight(1f)) { Text("Finish") }
+            SecondaryButton("Finish", onClick = { confirmEnd = true }, modifier = Modifier.weight(1f))
         }
     }
 
