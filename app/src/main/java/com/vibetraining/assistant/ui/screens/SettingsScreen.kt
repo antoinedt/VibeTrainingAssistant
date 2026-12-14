@@ -139,7 +139,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             SectionLabel("Google Drive")
             Text(
-                text = "Your training files live in the VibeTrainingAssistant folder. Sign in with Google the first time a section asks.",
+                text = "All your training files live in the VibeTrainingAssistant folder: Chicago, the plan, gym sessions and your own bike workouts. Sign in with Google the first time a section asks.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -201,8 +201,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                 onApplyEquipmentPreset = { set, label -> gym.setAccessibleEquipment(set, label) },
                 onToggleOnlyMyEquipment = { gym.setOnlyShowMyEquipment(it) },
                 onChangeDefaultWeightUnit = { gym.setDefaultWeightUnit(it) },
-                onSelectSaveFolder = { gymFolderPicker.launch(null) },
-                onReloadFromFolder = { gym.reloadFromFolder() },
+                onImportOldFolder = { if (gymFolder != null) gym.importFromOldFolder() else gymFolderPicker.launch(null) },
+                onSyncWithDrive = { gym.syncWithDrive() },
                 onRestoreStarterTemplates = { gym.restoreStarterTemplates() }
             )
 

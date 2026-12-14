@@ -1,16 +1,10 @@
 package com.vibetraining.assistant.bike.data
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import com.vibetraining.assistant.data.PreferencesManager
-import com.vibetraining.assistant.data.StravaAuthBus
-import com.vibetraining.assistant.data.StravaService
+import com.vibetraining.assistant.data.StravaConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -37,35 +31,10 @@ object BikeStrava {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    /** A token that can upload, opening Strava's permission page if needed. */
-    private suspend fun writeToken(context: Context, onStatus: (String) -> Unit): String? {
-        val prefsManager = PreferencesManager(context)
-        val store = BikeSettingsStore(context)
-        val p = prefsManager.preferences.first()
-        if (p.stravaClientId.isBlank() || p.stravaClientSecret.isBlank()) return null
-        val canWrite = store.settings.first().stravaCanWrite
-        val now = System.currentTimeMillis() / 1000
-        if (!canWrite || p.stravaRefreshToken.isBlank()) {
-            onStatus("Allow uploads in Strava, then come back here…")
-            while (StravaAuthBus.codes.tryReceive().isSuccess) { /* drain stale codes */ }
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(StravaService.authorizeUrl(p.stravaClientId)))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            val code = withTimeoutOrNull(180_000) { StravaAuthBus.codes.receive() }
-            if (code.isNullOrBlank()) error("Strava permission wasn't given.")
-            val t = StravaService.exchangeCode(p.stravaClientId, p.stravaClientSecret, code)
-            prefsManager.saveStravaTokens(t.accessToken, t.refreshToken, t.expiresAt)
-            store.saveStravaCanWrite(true)
-            return t.accessToken
-        }
-        if (p.stravaExpiresAt - 60 <= now) {
-            val t = StravaService.refresh(p.stravaClientId, p.stravaClientSecret, p.stravaRefreshToken)
-            prefsManager.saveStravaTokens(t.accessToken, t.refreshToken, t.expiresAt)
-            return t.accessToken
-        }
-        return p.stravaAccessToken
-    }
+    /** A token that can upload, from the app's one Strava connection. */
+    private suspend fun writeToken(context: Context, onStatus: (String) -> Unit): String? =
+        if (!StravaConnection.isConfigured(context)) null
+        else StravaConnection.accessToken(context, needUpload = true, onStatus = onStatus)
 
     suspend fun upload(
         context: Context,

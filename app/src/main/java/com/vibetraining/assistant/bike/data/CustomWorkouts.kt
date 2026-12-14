@@ -5,16 +5,38 @@ import com.vibetraining.assistant.bike.session.Workout
 import com.vibetraining.assistant.bike.session.WorkoutStep
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.json.JSONArray
-import org.json.JSONObject
+import com.vibetraining.assistant.data.AppJson
+import com.vibetraining.assistant.data.DriveMirror
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
 
 /**
  * Workouts the rider made with "Save as" from a session's detail view.
- * Kept in one small JSON file in the app's private storage.
+ * Kept in one small JSON file on the phone, with a copy in the VibeTrainingAssistant
+ * Drive folder (same name) so they survive a new phone.
  */
 object CustomWorkouts {
     const val ID_PREFIX = "custom-"
+    const val FILE = "bike_custom_workouts.json"
+
+    @Serializable private data class StepFile(val s: Int = 60, val f: Double = 0.5)
+    @Serializable private data class WorkoutFile(
+        val id: String = "",
+        val name: String = "My workout",
+        val difficulty: Int = 3,
+        val steps: List<StepFile> = emptyList(),
+    )
+    /** Deleted ids are kept so a delete on one phone isn't undone by the Drive copy. */
+    @Serializable private data class StoreFile(
+        val workouts: List<WorkoutFile> = emptyList(),
+        val deleted: List<String> = emptyList(),
+    )
+    private var deleted: Set<String> = emptySet()
 
     private val _all = MutableStateFlow<List<Workout>>(emptyList())
     val all: StateFlow<List<Workout>> = _all
@@ -22,8 +44,25 @@ object CustomWorkouts {
 
     fun init(context: Context) {
         if (file != null) return
-        file = File(context.filesDir, "bike_custom_workouts.json")
-        _all.value = runCatching { parse(file!!.readText()) }.getOrDefault(emptyList())
+        appContext = context.applicationContext
+        file = File(context.filesDir, FILE)
+        runCatching { parse(file!!.readText()) }.getOrNull()?.let { (list, del) ->
+            _all.value = list; deleted = del
+        }
+    }
+
+    /** Merges the Drive copy in (new workouts from there are added), then saves both copies. */
+    suspend fun syncWithDrive(context: Context) {
+        init(context)
+        val remote = DriveMirror.pull(context, FILE)?.let { runCatching { parse(it) }.getOrNull() }
+        if (remote != null) {
+            deleted = deleted + remote.second
+            val mine = _all.value.associateBy { it.id }
+            _all.value = (remote.first.filter { it.id !in mine } + _all.value).filter { it.id !in deleted }
+        }
+        val text = encode(_all.value)
+        file?.let { f -> runCatching { f.writeText(text) } }
+        DriveMirror.push(context, FILE, text)
     }
 
     fun isCustom(w: Workout) = w.id.startsWith(ID_PREFIX)
@@ -39,34 +78,39 @@ object CustomWorkouts {
 
     fun delete(id: String) {
         val list = _all.value.filterNot { it.id == id }
+        deleted = deleted + id
         _all.value = list
         write(list)
     }
 
+    private val mirrorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var appContext: Context? = null
+
+    private fun encode(list: List<Workout>): String = AppJson.pretty.encodeToString(
+        StoreFile.serializer(),
+        StoreFile(
+            workouts = list.map { w -> WorkoutFile(w.id, w.name, w.difficulty, w.steps.map { StepFile(it.seconds, it.ftpFraction) }) },
+            deleted = deleted.sorted(),
+        )
+    )
+
     private fun write(list: List<Workout>) {
-        val arr = JSONArray()
-        list.forEach { w ->
-            arr.put(
-                JSONObject().put("id", w.id).put("name", w.name).put("difficulty", w.difficulty)
-                    .put("steps", JSONArray().apply {
-                        w.steps.forEach { put(JSONObject().put("s", it.seconds).put("f", it.ftpFraction)) }
-                    }),
-            )
-        }
-        file?.let { f -> runCatching { f.writeText(arr.toString()) } }
+        val text = encode(list)
+        file?.let { f -> runCatching { f.writeText(text) } }
+        appContext?.let { ctx -> mirrorScope.launch { runCatching { DriveMirror.push(ctx, FILE, text) } } }
     }
 
-    private fun parse(text: String): List<Workout> {
-        val arr = JSONArray(text)
-        return (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val st = o.optJSONArray("steps") ?: return@mapNotNull null
-            val steps = (0 until st.length()).mapNotNull { j ->
-                st.optJSONObject(j)?.let { WorkoutStep(it.optInt("s", 60).coerceAtLeast(5), it.optDouble("f", 0.5)) }
-            }
-            if (steps.isEmpty()) null
-            else Workout(o.optString("id"), o.optString("name", "My workout"), o.optInt("difficulty", 3), steps)
+    /** Reads the file; the first versions were a bare list of workouts. */
+    private fun parse(text: String): Pair<List<Workout>, Set<String>> {
+        val trimmed = text.trimStart()
+        val store = if (trimmed.startsWith("[")) {
+            StoreFile(workouts = AppJson.compact.decodeFromString(ListSerializer(WorkoutFile.serializer()), trimmed))
+        } else AppJson.compact.decodeFromString(StoreFile.serializer(), trimmed)
+        val list = store.workouts.mapNotNull { o ->
+            val steps = o.steps.map { WorkoutStep(it.s.coerceAtLeast(5), it.f) }
+            if (steps.isEmpty()) null else Workout(o.id, o.name, o.difficulty, steps)
         }
+        return list to store.deleted.toSet()
     }
 
     /** A rough 1..5 rating from how long and how hard the work above 85% FTP is. */
