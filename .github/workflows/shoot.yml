@@ -18,7 +18,7 @@ jobs:
           for f in html/*.html; do
             n=$(basename "$f" .html)
             google-chrome --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=1.5 \
-              --virtual-time-budget=4000 --window-size=1696,1030 --screenshot="shots/$n.png" "file://$PWD/$f"
+              --virtual-time-budget=4000 --window-size=1696,1112 --screenshot="shots/$n.png" "file://$PWD/$f"
           done
           ls -la shots
       - name: Commit
