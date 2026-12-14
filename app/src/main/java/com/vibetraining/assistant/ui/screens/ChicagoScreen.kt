@@ -1,5 +1,9 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.ui.components.rememberDriveAccess
+import com.vibetraining.assistant.ui.viewmodel.ChicagoViewModel
+import com.vibetraining.assistant.ui.viewmodel.UiEvent
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibetraining.assistant.ui.components.SecondaryButton
 import com.vibetraining.assistant.ui.components.LakeChip
 import com.vibetraining.assistant.ui.theme.ScreenTitle
@@ -65,162 +69,29 @@ private fun km(v: Double): String = if (v >= 10) "%.0f".format(v) else "%.1f".fo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChicagoScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val driveService = remember { DriveService(context) }
-    val prefsManager = remember { PreferencesManager(context) }
-    val prefs by prefsManager.preferences.collectAsState(initial = null)
-    val scope = rememberCoroutineScope()
+fun ChicagoScreen(onBack: () -> Unit, viewModel: ChicagoViewModel = viewModel()) {
     val snackbar = remember { SnackbarHostState() }
-    val cacheFile = remember { File(context.filesDir, CHICAGO_LOG_FILE) }
+    val drive = rememberDriveAccess(snackbar, "Google sign-in didn't finish. Your log stays on the phone until it does.")
 
-    var log by remember { mutableStateOf(ChicagoLog.parse(runCatching { cacheFile.readText() }.getOrNull())) }
-    var plan by remember { mutableStateOf(ChicagoPlan.bundled) }
+    val log by viewModel.log.collectAsState()
+    val plan by viewModel.plan.collectAsState()
+    val busy by viewModel.busy.collectAsState()
     val today = remember { LocalDate.now() }
     var weekN by remember { mutableIntStateOf(ChicagoPlan.weekOf(today).coerceIn(1, ChicagoPlan.bundled.size)) }
     var tab by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf<String?>(null) }
     var checkInFor by remember { mutableStateOf<CActivity?>(null) }
 
-    var pendingAuthAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var pendingConsent by remember { mutableStateOf<Intent?>(null) }
-    var afterConsent by remember { mutableStateOf<(() -> Unit)?>(null) }
-
-    fun handleFailure(e: Throwable?, what: String, retry: () -> Unit) {
-        val consent = recoverableConsentIntent(e)
-        if (consent != null) {
-            afterConsent = retry
-            pendingConsent = consent
-        } else {
-            scope.launch { snackbar.showSnackbar("$what — ${describe(e)}") }
-        }
-    }
-
-    /** Saves locally right away, then to Drive (the copy used for analysis). */
-    fun persist(newLog: ChicagoLog, doneMsg: String?) {
-        log = newLog
-        val json = newLog.toJson()
-        runCatching { cacheFile.writeText(json) }
-        scope.launch {
-            driveService.writeFile(CHICAGO_LOG_FILE, json).fold(
-                onSuccess = { doneMsg?.let { snackbar.showSnackbar(it) } },
-                onFailure = { e ->
-                    handleFailure(e, "Saved on the phone, but Drive didn't take it") { persist(log, doneMsg) }
-                }
-            )
-        }
-    }
-
-    fun loadFromDrive() {
-        scope.launch {
-            busy = "Reading your Chicago log from Drive…"
-            val logRes = withTimeoutOrNull(45_000) { driveService.readFile(CHICAGO_LOG_FILE) }
-            val planRes = withTimeoutOrNull(45_000) { driveService.readFile(CHICAGO_PLAN_FILE) }
-            when {
-                logRes == null -> snackbar.showSnackbar("Google Drive didn't respond. Showing what's on the phone.")
-                logRes.isSuccess -> {
-                    val text = logRes.getOrNull()
-                    if (!text.isNullOrBlank()) {
-                        log = ChicagoLog.parse(text)
-                        runCatching { cacheFile.writeText(text) }
-                    }
-                }
-                else -> handleFailure(logRes.exceptionOrNull(), "Couldn't read Drive") { loadFromDrive() }
-            }
-            ChicagoPlan.parse(planRes?.getOrNull())?.let { plan = it }
-            busy = null
-        }
-    }
-
-    val googleSignInLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-        val action = pendingAuthAction
-        pendingAuthAction = null
-        if (task.isSuccessful) action?.invoke()
-        else scope.launch { snackbar.showSnackbar("Google sign-in didn't finish. Your log stays on the phone until it does.") }
-    }
-
-    fun ensureSignIn(then: () -> Unit) {
-        if (driveService.isSignedIn()) then()
-        else {
-            pendingAuthAction = then
-            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .requestEmail()
-                .requestScopes(Scope(DriveScopes.DRIVE))
-                .build()
-            googleSignInLauncher.launch(GoogleSignIn.getClient(context, gso).signInIntent)
-        }
-    }
-
-    val consentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val retry = afterConsent
-        afterConsent = null
-        if (result.resultCode == Activity.RESULT_OK) retry?.invoke()
-        else scope.launch { snackbar.showSnackbar("Google Drive access was declined.") }
-    }
-
-    LaunchedEffect(pendingConsent) {
-        pendingConsent?.let { intent ->
-            pendingConsent = null
-            consentLauncher.launch(intent)
-        }
-    }
-
-    fun runSync() {
-        scope.launch {
-            var stage = "starting"
-            try {
-                val p = prefs ?: return@launch
-                val clientId = p.stravaClientId
-                val clientSecret = p.stravaClientSecret
-                var accessToken = p.stravaAccessToken
-                val nowSec = System.currentTimeMillis() / 1000
-                if (p.stravaRefreshToken.isBlank()) {
-                    stage = "Strava authorization"
-                    busy = "Authorizing with Strava…"
-                    while (StravaAuthBus.codes.tryReceive().isSuccess) { /* drain stale codes */ }
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(StravaService.authorizeUrl(clientId))))
-                    val code = withTimeoutOrNull(180_000) { StravaAuthBus.codes.receive() }
-                    if (code.isNullOrBlank()) error("Strava authorization was cancelled or timed out.")
-                    val t = StravaService.exchangeCode(clientId, clientSecret, code)
-                    prefsManager.saveStravaTokens(t.accessToken, t.refreshToken, t.expiresAt)
-                    accessToken = t.accessToken
-                } else if (p.stravaExpiresAt - 60 <= nowSec) {
-                    stage = "refreshing Strava session"
-                    busy = "Refreshing Strava session…"
-                    val t = StravaService.refresh(clientId, clientSecret, p.stravaRefreshToken)
-                    prefsManager.saveStravaTokens(t.accessToken, t.refreshToken, t.expiresAt)
-                    accessToken = t.accessToken
-                }
-                stage = "fetching activities from Strava"
-                busy = "Fetching activities from Strava…"
-                val after = ChicagoPlan.SYNC_FROM.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
-                val fresh = StravaService.listActivitiesAfter(accessToken, after).map { CActivity.fromStrava(it) }
-                val added = fresh.count { it.id !in log.activities }
-                busy = null
-                persist(
-                    log.withActivities(fresh),
-                    if (added == 0) "Up to date. No new activities." else "$added new activit${if (added == 1) "y" else "ies"} from Strava."
-                )
-            } catch (e: Exception) {
-                busy = null
-                handleFailure(e, "Sync failed while $stage") { runSync() }
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { e ->
+            when (e) {
+                is UiEvent.Message -> snackbar.showSnackbar(e.text)
+                is UiEvent.Failure -> drive.handleFailure(e.error, e.what) { drive.ensureSignIn(e.retry) }
             }
         }
     }
-
-    fun startSync() {
-        if (busy != null) return
-        if (prefs?.stravaClientId.isNullOrBlank() || prefs?.stravaClientSecret.isNullOrBlank()) {
-            scope.launch { snackbar.showSnackbar("Add your Strava keys in Settings first.") }
-            return
-        }
-        ensureSignIn { runSync() }
-    }
+    fun startSync() = drive.ensureSignIn { viewModel.sync() }
+    fun loadFromDrive() = viewModel.loadFromDrive()
+    fun ensureSignIn(then: () -> Unit) = drive.ensureSignIn(then)
 
     LaunchedEffect(Unit) { ensureSignIn { loadFromDrive() } }
 
@@ -255,7 +126,7 @@ fun ChicagoScreen(onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (busy != null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(busy!!, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+                Text(busy.orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
             }
             TabRow(selectedTabIndex = tab) {
                 listOf("This week", "Plan", "Chart").forEachIndexed { i, label ->
@@ -271,7 +142,7 @@ fun ChicagoScreen(onBack: () -> Unit) {
                     onPrev = { weekN-- },
                     onNext = { weekN++ },
                     onCheckIn = { checkInFor = it },
-                    onSaveNote = { persist(log.withNote(week.n, it), "Week note saved.") }
+                    onSaveNote = { viewModel.saveNote(week.n, it) }
                 )
                 1 -> PlanTab(plan, log, currentWeek = ChicagoPlan.weekOf(today)) { weekN = it; tab = 0 }
                 else -> ChartTab(plan, log, currentWeek = ChicagoPlan.weekOf(today))
@@ -288,7 +159,7 @@ fun ChicagoScreen(onBack: () -> Unit) {
             onDismiss = { checkInFor = null },
             onSave = { c ->
                 checkInFor = null
-                persist(log.withCheckIn(c), "Check-in saved.")
+                viewModel.saveCheckIn(c)
             }
         )
     }
