@@ -34,8 +34,8 @@ data class PlanStep(val seconds: Int, val ftp: Double)
  * }
  *
  * A date listed in "days" replaces the bundled plan for that date. kind is run,
- * bike or race. steps are optional; with them a bike item becomes playable in
- * the indoor bike section.
+ * bike, gym or race. steps are optional; with them a bike item becomes playable in
+ * the indoor bike section. kind "gym" is a weights session (shown in the gym colour).
  */
 data class ChicagoOverrides(
     val version: Int = -1,

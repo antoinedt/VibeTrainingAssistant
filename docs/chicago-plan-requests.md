@@ -36,7 +36,7 @@ versions are never overwritten. Carry forward every earlier day and note.
 ```
 
 - A date listed under `days` replaces the bundled plan for that day; an empty list is a rest day.
-- `kind` is `run`, `bike` or `race`.
+- `kind` is `run`, `bike`, `gym` (weights) or `race`.
 - `steps` (seconds, fraction of FTP) are optional. With them a bike item plays as-is in the indoor
   bike section; without them the app reads text like `5 x 3 min hard, 2 min easy` or `easy spin`.
 - Adding the request's Monday to `handled` clears the "waiting for Claude" line in the Calendar.
