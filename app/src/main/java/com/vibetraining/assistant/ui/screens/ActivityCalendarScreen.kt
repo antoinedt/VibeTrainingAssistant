@@ -684,7 +684,7 @@ private fun WeightTrend(
             Text(kgText(lo), style = MaterialTheme.typography.labelSmall, color = Lake.Faint)
         }
         Spacer(Modifier.width(8.dp))
-        Canvas(Modifier.weight(1f).height(96.dp)) {
+        Canvas(Modifier.weight(1f).height(96.dp).padding(horizontal = 6.dp, vertical = 5.dp)) {
             fun at(d: LocalDate, v: Double) = Offset(
                 (d.toEpochDay() - start.toEpochDay()) / days * size.width,
                 ((yMax - v) / (yMax - yMin)).toFloat() * size.height
