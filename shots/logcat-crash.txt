@@ -1,0 +1,80 @@
+12-14 00:57:09.103  7029  7029 D AndroidRuntime: Shutting down VM
+12-14 00:57:09.105  1646  3727 I AiAiEcho: Settings changed for uri: content://settings/secure/accessibility_enabled
+12-14 00:57:09.106  1646  1918 I AiAiEcho: Predicting[0]: 
+12-14 00:57:09.106  1646  1918 I AiAiEcho: EchoTargets: 
+12-14 00:57:09.106  1646  1918 I AiAiEcho: Filtered by AiAi flag check: 
+12-14 00:57:09.106  1646  1918 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-14 00:57:09.106  1646  1918 I AiAiEcho: Predicting[0]: 
+12-14 00:57:09.106  1646  1918 I AiAiEcho: EchoTargets: 
+12-14 00:57:09.106  1646  1918 I AiAiEcho: Filtered by AiAi flag check: 
+12-14 00:57:09.106  1646  1918 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-14 00:57:09.106  1646  1918 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface media_data_manager with targets# 0 (types=[])
+12-14 00:57:09.106  1646  1918 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-14 00:57:09.107   521   521 D BatterySaverPolicy: accessibility changed to false, updating policy.
+12-14 00:57:09.107  1812  2565 I A       : NGA enabled in interactor.
+12-14 00:57:09.107  1812  2565 I A       : Nga state changed to NgaStateDetails{state=ENABLED, isSpecialExperience=false}
+12-14 00:57:09.107  3235  3235 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-14 00:57:09.107  3235  3235 D SsMediaDataProvider: Forwarding Smartspace updates []
+12-14 00:57:09.108  1687  1708 I A       : Initializing all components
+12-14 00:57:09.109  1687  1708 I A       : APA or Classic session decision: SessionDecision(sessionVariance=CLASSIC, platformVariance=CLASSIC, justification=CURRENT_PLATFORM_VARIANCE).
+12-14 00:57:09.109  1687  2272 I A       : State changed: IDLE => IDLE by NGA_STATE_CHANGED and N/A with Optional.empty
+12-14 00:57:09.109  1687  1708 I A       : [Memory] eligibility: StashEligibility{6}
+--
+12-14 00:57:20.601  7102  7102 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-14 00:57:20.606  7102  7102 I AndroidRuntime: Using default boot image
+12-14 00:57:20.606  7102  7102 I AndroidRuntime: Leaving lock profiling enabled
+12-14 00:57:20.608  7102  7102 I app_process: Core platform API reporting enabled, enforcing=false
+12-14 00:57:20.609  7102  7102 I app_process: Using CollectorTypeCC GC.
+12-14 00:57:20.682  7102  7102 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-14 00:57:20.694  7102  7102 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-14 00:57:20.694  7102  7102 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+12-14 00:57:20.700  7102  7102 W app_process: Unexpected CPU variant for x86: x86_64.
+12-14 00:57:20.700  7102  7102 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-14 00:57:20.702  7102  7102 W app_process: ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+12-14 00:57:20.703  7102  7102 W app_process: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+12-14 00:57:20.716  7102  7102 W libc    : Access denied finding property "ro.product.name_for_attestation"
+12-14 00:57:20.716  7102  7102 W libc    : Access denied finding property "ro.product.brand_for_attestation"
+12-14 00:57:20.716  7102  7102 W libc    : Access denied finding property "ro.product.model_for_attestation"
+12-14 00:57:20.719  7102  7102 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-14 00:57:20.714  7102  7102 W main    : type=1400 audit(0.0:113): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+12-14 00:57:20.726  7102  7102 D UiAutomationConnection: Created on user UserHandle{0}
+12-14 00:57:20.726  7102  7102 I UiAutomation: Initialized for user 0 on display 0
+12-14 00:57:20.726  7102  7102 W UiAutomation: Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+12-14 00:57:20.714  7102  7102 W main    : type=1400 audit(0.0:114): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+12-14 00:57:20.730   521  1953 D AccessibilityManagerService: changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+12-14 00:57:20.730   521  1953 I UiAutomationManager: Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+12-14 00:57:20.714  7102  7102 W main    : type=1400 audit(0.0:115): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+12-14 00:57:20.737   521  1953 W WindowMagnificationMgr: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-14 00:57:20.739   521   521 D BatterySaverPolicy: accessibility changed to true, updating policy.
+12-14 00:57:20.739  7102  7114 V UiAutomation: Init UiAutomation@59eb187[id=23, displayId=0, flags=0]
+12-14 00:57:20.740  1646  3727 I AiAiEcho: Settings changed for uri: content://settings/secure/accessibility_enabled
+12-14 00:57:20.741  1646  1918 I AiAiEcho: Predicting[0]: 
+12-14 00:57:20.741  1646  1918 I AiAiEcho: EchoTargets: 
+12-14 00:57:20.741  1646  1918 I AiAiEcho: Filtered by AiAi flag check: 
+12-14 00:57:20.742  1646  1918 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-14 00:57:20.742  1646  1918 I AiAiEcho: Predicting[0]: 
+12-14 00:57:20.742  1646  1918 I AiAiEcho: EchoTargets: 
+12-14 00:57:20.742  1646  1918 I AiAiEcho: Filtered by AiAi flag check: 
+12-14 00:57:20.742  1646  1918 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+--
+12-14 00:57:21.772  7102  7102 D AndroidRuntime: Shutting down VM
+12-14 00:57:21.776  3235  3235 D SsMediaDataProvider: Forwarding Smartspace updates []
+12-14 00:57:21.776  3235  3235 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-14 00:57:21.778   521   521 D BatterySaverPolicy: accessibility changed to false, updating policy.
+12-14 00:57:21.943  4676  4676 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_EXECUTE_QUEUED_CountryCodeDetectorAction elapsedRealTime: 220175 currentTimeMillis: 1797209841943
+12-14 00:57:21.943  4676  4676 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_EXECUTE_QUEUED_SelfParticipantsRefreshAction elapsedRealTime: 220175 currentTimeMillis: 1797209841943
+12-14 00:57:21.945  4676  4817 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_BACKGROUND_QUEUED_CountryCodeDetectorAction elapsedRealTime: 220177 currentTimeMillis: 1797209841945
+12-14 00:57:21.948  4676  4817 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_BACKGROUND_QUEUED_SelfParticipantsRefreshAction elapsedRealTime: 220180 currentTimeMillis: 1797209841948
+12-14 00:57:21.950  4676  7118 I Bugle   : CountryCodeDetector: updateMainDeviceCountry from default subscription network country. detected country: us
+12-14 00:57:21.955  4676  7118 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_RESPONSE_QUEUED_CountryCodeDetectorAction elapsedRealTime: 220187 currentTimeMillis: 1797209841955
+12-14 00:57:21.956  4676  7118 I BugleDataModel: ParticipantRefresh: ContactContentObserver created
+12-14 00:57:21.957  4676  7118 I BugleDataModel: ParticipantFullRefresh: Start participant refresh. refreshMode: SELF_ONLY
+12-14 00:57:21.964  4676  7118 I BugleDataModel: SelfParticipantsData#refreshSelfParticipantList([1])
+12-14 00:57:21.972  4676  7118 I BugleDataModel: SelfParticipantsData#findSelfParticipantForSim cant find self by serial for sub=1
+12-14 00:57:21.977  4676  7118 I BugleDataModel: SelfParticipantsData: insertSelfParticipant. participantId: 2, selfParticipantId: 2, subId: 1
+12-14 00:57:21.983  4676  7118 I Bugle   : CountryCodeDetector: updateMainDeviceCountry from default subscription network country. detected country: us
+12-14 00:57:21.994  1057  1057 D FallbackHome: User unlocked but no home; let's hope someone enables one soon?
+12-14 00:57:22.004  4676  7118 I BugleDataModel: SubscriptionsTracker bindToTrackingMap bound participants: [ParticipantId=1 subId=-1, ParticipantId=2 subId=1]
+12-14 00:57:22.043  4676  7118 I BugleDataModel: ParticipantFullRefresh: Number of participants refreshed: 2
+12-14 00:57:22.045  4676  7118 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_RESPONSE_QUEUED_SelfParticipantsRefreshAction elapsedRealTime: 220277 currentTimeMillis: 1797209842045
+12-14 00:57:22.047  4676  4816 W Bugle   : TextClassifierLibManagerImpl: Reclaiming memory at level: 40
