@@ -158,6 +158,7 @@ data class PlannedItem(
         const val RUN = "run"
         const val BIKE = "bike"
         const val RACE = "race"
+        const val GYM = "gym"
     }
 }
 

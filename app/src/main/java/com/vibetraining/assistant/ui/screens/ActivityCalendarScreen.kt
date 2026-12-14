@@ -92,6 +92,7 @@ private fun colorFor(a: CActivity): Color = when {
 
 private fun plannedColor(p: PlannedItem): Color = when (p.kind) {
     PlannedItem.BIKE -> RIDE_COLOR
+    PlannedItem.GYM -> GYM_COLOR
     else -> RUN_COLOR
 }
 
