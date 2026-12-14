@@ -410,7 +410,7 @@ class DriveService(private val context: Context) {
             // No bundled fallback: a missing/invalid template fails loudly so it's
             // obvious the Drive file needs (re)uploading.
             val templateFile = latestVersion(files, "training_log", "html")
-                ?: error("Missing training_log.html in your Drive folder. Upload the template (with the data placeholder) there to view the Training Log.")
+                ?: error("Missing training_log.html in your Drive folder. Upload the template (with the data placeholder) there to view Log Chicago 26.")
             val template = cachedDownload(drive, templateFile).takeIf { it.contains(TRAINING_DATA_PLACEHOLDER) }
                 ?: error("training_log.html in Drive is missing the data placeholder; re-upload the template.")
             // Kotlin's String.replace(String, String) is a literal replacement,
