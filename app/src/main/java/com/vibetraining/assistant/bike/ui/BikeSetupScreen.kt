@@ -72,7 +72,7 @@ import com.vibetraining.assistant.bike.session.ChicagoBikeSessions
 import com.vibetraining.assistant.bike.session.ResistanceMode
 import com.vibetraining.assistant.bike.session.Workout
 import com.vibetraining.assistant.bike.session.WorkoutLibrary
-import com.vibetraining.assistant.data.ChicagoPlan
+import com.vibetraining.assistant.data.ChicagoPlanOverrides
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -102,12 +102,21 @@ fun BikeSetupScreen(
     var showProfile by remember { mutableStateOf(false) }
 
     val today = remember { LocalDate.now() }
-    val thisWeek = remember { ChicagoPlan.weekOf(today) }
-    val planSessions = remember {
-        ChicagoBikeSessions.fromPlan().filter { (it.id.removePrefix("chicago-w").toIntOrNull() ?: 0) >= thisWeek }
+    remember { ChicagoPlanOverrides.init(context); true }
+    val overrides by ChicagoPlanOverrides.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val drive = com.vibetraining.assistant.data.DriveService(context)
+        if (drive.isSignedIn()) kotlinx.coroutines.withTimeoutOrNull(30_000) { drive.readChicagoOverrides() }
+            ?.getOrNull()?.let { (v, text) -> if (v != ChicagoPlanOverrides.state.value.version) ChicagoPlanOverrides.update(text, v) }
     }
+    // Only the next session the plan has for the bike; the rest live in the dropdown below.
+    val next = remember(overrides, today) { ChicagoBikeSessions.nextPlanned(today, overrides) }
+    val planSessions = listOfNotNull(next?.second)
     val custom by CustomWorkouts.all.collectAsState()
-    val selected = (planSessions + custom + WorkoutLibrary.all).firstOrNull { it.id == selectedId }
+    val others = custom + WorkoutLibrary.all
+    var otherId by remember { mutableStateOf<String?>(null) }
+    val other = others.firstOrNull { it.id == (otherId ?: selectedId) } ?: others.first()
+    val selected = (planSessions + others).firstOrNull { it.id == selectedId }
         ?: planSessions.firstOrNull() ?: WorkoutLibrary.all.first()
     val openDetail = { w: Workout -> onOpen(w, settings?.ftp ?: 200) }
 
@@ -195,19 +204,32 @@ fun BikeSetupScreen(
                     }
                 }
             }
-            if (planSessions.isNotEmpty()) {
-                item { Text("Chicago plan, Tuesday sessions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
-                items(planSessions, key = { it.id }) { w ->
-                    val wk = w.id.removePrefix("chicago-w").toIntOrNull()
-                    WorkoutRow(w, if (wk == thisWeek) "This week" else null, selected.id == w.id, { onSelect(w) }, { openDetail(w) })
+            next?.let { (date, w) ->
+                item { Text("Next planned session", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+                item {
+                    val badge = when (date) {
+                        today -> "Today"
+                        today.plusDays(1) -> "Tomorrow"
+                        else -> null
+                    }
+                    WorkoutRow(w, badge, selected.id == w.id, { onSelect(w) }, { openDetail(w) })
                 }
             }
-            if (custom.isNotEmpty()) {
-                item { Text("My workouts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
-                items(custom, key = { it.id }) { w -> WorkoutRow(w, null, selected.id == w.id, { onSelect(w) }, { openDetail(w) }) }
+            item { Text("Other workouts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+            item {
+                PickerDropdown(
+                    options = others.map { it.id to (if (CustomWorkouts.isCustom(it)) "Mine · " else "") + it.name },
+                    selectedKey = other.id,
+                    onPick = { key -> otherId = key; others.firstOrNull { it.id == key }?.let(onSelect) },
+                )
             }
-            item { Text("Workouts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
-            items(WorkoutLibrary.all, key = { it.id }) { w -> WorkoutRow(w, null, selected.id == w.id, { onSelect(w) }, { openDetail(w) }) }
+            item { WorkoutRow(other, null, selected.id == other.id, { onSelect(other) }, { openDetail(other) }) }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onSelect(other) }, enabled = selected.id != other.id) { Text("Select") }
+                    OutlinedButton(onClick = { openDetail(other) }) { Text(if (CustomWorkouts.isCustom(other)) "Edit" else "Edit / Save as") }
+                }
+            }
             item {
                 Text(
                     "Long press a session to see its blocks, change them and save your own version.",

@@ -42,6 +42,8 @@ private const val WEEK_INPUT_BASE = "week_input"
 private const val ROUTINE_TRIGGER_NAME = "routine_trigger.json"
 private const val ROUTINE_BETA_HEADER = "experimental-cc-routine-2026-04-01"
 private const val ANTHROPIC_VERSION = "2023-06-01"
+// Optional Claude Code Routine that plans a Chicago week on demand ({"url","token"}).
+private const val CHICAGO_TRIGGER_NAME = "chicago_routine_trigger.json"
 
 // Bundled Compare template (still rendered by the app). The Training Log
 // template is required to live in Drive — see fetchTrainingHtml.
@@ -588,6 +590,79 @@ class DriveService(private val context: Context) {
             triggerCoaching(url, token, endWeekTask(week)).getOrThrow()
         }
     }
+
+    // ── Chicago 2027: Plan requests from the Calendar ───────────────────────
+
+    /** Highest chicago_plan_overrides*.json version in the folder (-1 if none). */
+    suspend fun chicagoOverridesVersion(): Int = latestVersionNumber(CHICAGO_OVERRIDES_BASE, "json")
+
+    /** The newest Chicago plan overrides (version, raw JSON), or null when Claude hasn't written any yet. */
+    suspend fun readChicagoOverrides(): Result<Pair<Int, String>?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val drive = buildDrive() ?: error("Not signed in to Google")
+            val files = listFolder(drive)
+            val f = latestVersion(files, CHICAGO_OVERRIDES_BASE, "json") ?: return@runCatching null
+            val ver = Regex("_(\\d+)\\.json$").find(f.name)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            ver to cachedDownload(drive, f)
+        }
+    }
+
+    /** Plan requests in the folder: week Monday → directives. */
+    suspend fun readChicagoRequests(): Result<Map<java.time.LocalDate, String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val drive = buildDrive() ?: error("Not signed in to Google")
+            val rx = Regex("^" + Regex.escape(CHICAGO_REQUEST_PREFIX) + "(\\d{4}-\\d{2}-\\d{2})\\.json$")
+            listFolder(drive).mapNotNull { f ->
+                val d = rx.matchEntire(f.name)?.groupValues?.get(1) ?: return@mapNotNull null
+                val date = runCatching { java.time.LocalDate.parse(d) }.getOrNull() ?: return@mapNotNull null
+                val text = runCatching { org.json.JSONObject(cachedDownload(drive, f)).optString("directives") }.getOrDefault("")
+                date to text
+            }.toMap()
+        }
+    }
+
+    /**
+     * Saves a Plan request for the week starting [monday] as
+     * `chicago_plan_request_<monday>.json` (a new request for the same week
+     * replaces the old one), then, when `chicago_routine_trigger.json`
+     * ({"url","token"}) exists in the folder, fires that Claude Code Routine so the
+     * week is planned right away. Returns true when a Routine was fired, false when
+     * the request is only saved for Claude to pick up on its next scheduled check.
+     */
+    suspend fun submitChicagoPlanRequest(monday: java.time.LocalDate, week: Int, directives: String): Result<Boolean> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val drive = buildDrive() ?: error("Not signed in to Google")
+                val payload = org.json.JSONObject()
+                    .put("weekStart", monday.toString())
+                    .put("weekEnd", monday.plusDays(6).toString())
+                    .put("planWeek", week)
+                    .put("directives", directives.trim())
+                    .put("requestedAt", java.time.Instant.now().toString())
+                    .put("status", "pending")
+                uploadText(drive, "$CHICAGO_REQUEST_PREFIX$monday.json", payload.toString(2), "application/json")
+                val trigger = findFileId(drive, CHICAGO_TRIGGER_NAME)?.let {
+                    runCatching { org.json.JSONObject(downloadById(drive, it)) }.getOrNull()
+                }
+                val url = trigger?.optString("url").orEmpty().trim()
+                val token = trigger?.optString("token").orEmpty().trim()
+                if (url.isBlank() || token.isBlank()) return@runCatching false
+                postFire(url, token, chicagoPlanTask(monday, week))
+                true
+            }
+        }
+
+    /** Task handed to a fired planning Routine. */
+    private fun chicagoPlanTask(monday: java.time.LocalDate, week: Int): String =
+        "Plan the week of $monday (Chicago 2027 plan week $week) for the athlete. " +
+        "1) In the Drive folder VibeTrainingAssistant, read $CHICAGO_REQUEST_PREFIX$monday.json for the athlete's directives, " +
+        "chicago_log.json for recent activities and check-ins, and the newest $CHICAGO_OVERRIDES_BASE file " +
+        "($CHICAGO_OVERRIDES_BASE.json or ${CHICAGO_OVERRIDES_BASE}_<n>.json, highest n wins). " +
+        "2) Write a NEW file ${CHICAGO_OVERRIDES_BASE}_<n+1>.json that keeps every earlier day and adds one entry " +
+        "per day of that week under \"days\" (a list of {kind: run|bike, title, detail, optional steps " +
+        "[{s: seconds, f: fraction of FTP}] for bike sessions}; an empty list is a rest day), a short " +
+        "\"weekNotes\" entry keyed by $monday, and $monday added to \"handled\". " +
+        "Keep Tuesday and Thursday run-free (office days). Weigh the directives with how recent training went."
 
     /** Task handed to the coaching Routine when a week is closed. */
     private fun endWeekTask(week: Int): String =

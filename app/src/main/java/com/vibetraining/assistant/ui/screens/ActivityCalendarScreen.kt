@@ -36,6 +36,13 @@ import com.vibetraining.assistant.data.CActivity
 import com.vibetraining.assistant.data.CHICAGO_LOG_FILE
 import com.vibetraining.assistant.data.ChicagoLog
 import com.vibetraining.assistant.data.ChicagoPlan
+import com.vibetraining.assistant.data.ChicagoPlanOverrides
+import com.vibetraining.assistant.data.DriveService
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.Scope
+import com.google.api.services.drive.DriveScopes
+import kotlinx.coroutines.delay
 import com.vibetraining.assistant.data.PlannedItem
 import com.vibetraining.assistant.data.PreferencesManager
 import com.vibetraining.assistant.data.StravaAuthBus
@@ -148,6 +155,86 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
     var viewingGym by remember { mutableStateOf<CompletedSession?>(null) }
     var pendingExport by remember { mutableStateOf<CompletedSession?>(null) }
 
+    // Chicago plan: Claude's day-by-day changes and the Plan requests sent from here.
+    val driveService = remember { DriveService(context) }
+    remember { ChicagoPlanOverrides.init(context); true }
+    val overrides by ChicagoPlanOverrides.state.collectAsState()
+    var requests by remember { mutableStateOf<Map<LocalDate, String>>(emptyMap()) }
+    var showPlan by remember { mutableStateOf(false) }
+    var planning by remember { mutableStateOf<String?>(null) }
+    var pendingAuthAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    suspend fun refreshPlan(): Int {
+        if (!driveService.isSignedIn()) return overrides.version
+        withTimeoutOrNull(45_000) { driveService.readChicagoOverrides() }?.getOrNull()?.let { (v, text) ->
+            if (v != ChicagoPlanOverrides.state.value.version) ChicagoPlanOverrides.update(text, v)
+        }
+        withTimeoutOrNull(45_000) { driveService.readChicagoRequests() }?.getOrNull()?.let { requests = it }
+        return ChicagoPlanOverrides.state.value.version
+    }
+
+    LaunchedEffect(Unit) { runCatching { refreshPlan() } }
+
+    val signInLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val action = pendingAuthAction
+        pendingAuthAction = null
+        if (GoogleSignIn.getSignedInAccountFromIntent(result.data).isSuccessful) action?.invoke()
+        else scope.launch { snackbar.showSnackbar("Google sign-in didn't finish, so the plan request wasn't saved.") }
+    }
+
+    fun ensureSignIn(then: () -> Unit) {
+        if (driveService.isSignedIn()) then()
+        else {
+            pendingAuthAction = then
+            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestEmail()
+                .requestScopes(Scope(DriveScopes.DRIVE))
+                .build()
+            signInLauncher.launch(GoogleSignIn.getClient(context, gso).signInIntent)
+        }
+    }
+
+    fun submitPlan(monday: LocalDate, directives: String) {
+        showPlan = false
+        ensureSignIn {
+            scope.launch {
+                planning = "Saving your plan request…"
+                val baseline = driveService.chicagoOverridesVersion()
+                val res = withTimeoutOrNull(60_000) {
+                    driveService.submitChicagoPlanRequest(monday, ChicagoPlan.weekOf(monday), directives)
+                } ?: Result.failure(IllegalStateException("Drive didn't answer in time."))
+                res.fold(
+                    onSuccess = { fired ->
+                        requests = requests + (monday to directives.trim())
+                        if (!fired) {
+                            planning = null
+                            snackbar.showSnackbar("Saved to Drive. Claude will plan the week on its next check.")
+                            return@fold
+                        }
+                        planning = "Claude is planning the week of ${monday.format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH))}. " +
+                            "The calendar updates when it's ready."
+                        val deadline = System.currentTimeMillis() + 20 * 60_000L
+                        while (System.currentTimeMillis() < deadline) {
+                            delay(20_000)
+                            if (driveService.chicagoOverridesVersion() > baseline) {
+                                refreshPlan()
+                                planning = null
+                                snackbar.showSnackbar("The week is planned.")
+                                return@fold
+                            }
+                        }
+                        planning = null
+                        snackbar.showSnackbar("Claude is still working on it. Open the calendar again in a few minutes.")
+                    },
+                    onFailure = {
+                        planning = null
+                        snackbar.showSnackbar("Couldn't save the plan request — ${describe(it)}")
+                    }
+                )
+            }
+        }
+    }
+
     LaunchedEffect(gymStatus) {
         gymStatus?.let { snackbar.showSnackbar(it); gymViewModel.clearStatusMessage() }
     }
@@ -227,6 +314,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
                     }
                 },
                 actions = {
+                    TextButton(onClick = { showPlan = true }, enabled = planning == null) { Text("Plan") }
                     IconButton(onClick = { startSync() }, enabled = busy == null) {
                         Icon(Icons.Default.Refresh, contentDescription = "Sync with Strava")
                     }
@@ -261,6 +349,13 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            planning?.let {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             busy?.let {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -306,7 +401,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
                 today = today,
                 selected = selDate,
                 done = { d -> actsByDate[d].orEmpty().map(::colorFor) + gymByDate[d].orEmpty().map { GYM_COLOR } },
-                planned = { d -> ChicagoPlan.dayPlan(d).map(::plannedColor) },
+                planned = { d -> ChicagoPlanOverrides.dayPlan(d, overrides).map(::plannedColor) },
                 onSelect = { selected = it.toString() }
             )
             Legend()
@@ -318,11 +413,28 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            val plan = ChicagoPlan.dayPlan(selDate)
+            val plan = ChicagoPlanOverrides.dayPlan(selDate, overrides)
+            val selMonday = selDate.with(DayOfWeek.MONDAY)
+            overrides.weekNotes[selMonday]?.takeIf { it.isNotBlank() }?.let { note ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Claude's plan for this week", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text(note, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            requests[selMonday]?.takeIf { selMonday !in overrides.handled }?.let { d ->
+                Text(
+                    "Plan requested for this week, waiting for Claude." + if (d.isNotBlank()) " Your notes: $d" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             val dayActs = actsByDate[selDate].orEmpty().sortedBy { it.start }
             val dayGym = gymByDate[selDate].orEmpty().sortedBy { it.startedAt }
             if (plan.isNotEmpty()) {
-                Text("Planned · Chicago 2027 week ${ChicagoPlan.weekOf(selDate)}", style = MaterialTheme.typography.labelLarge,
+                Text("Planned · Chicago 2027 week ${ChicagoPlan.weekOf(selDate)}" +
+                    if (ChicagoPlanOverrides.isOverridden(selDate, overrides)) " · planned by Claude" else "", style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 plan.forEach { p ->
                     ItemRow(plannedColor(p), outlined = true, title = p.title, detail = p.detail)
@@ -348,6 +460,15 @@ fun ActivityCalendarScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showPlan) {
+        PlanWeekDialog(
+            today = today,
+            requests = requests,
+            onConfirm = { monday, text -> submitPlan(monday, text) },
+            onDismiss = { showPlan = false }
+        )
     }
 
     viewingGym?.let { s ->
@@ -527,4 +648,62 @@ private fun ItemRow(color: Color, outlined: Boolean, title: String, detail: Stri
             }
         }
     }
+}
+
+/**
+ * Same shape as Berlin's End week dialog: pick the week, write directives, send.
+ * The request is saved in Drive and Claude rewrites that week of the calendar.
+ */
+@Composable
+private fun PlanWeekDialog(
+    today: LocalDate,
+    requests: Map<LocalDate, String>,
+    onConfirm: (LocalDate, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val thisMonday = today.with(DayOfWeek.MONDAY)
+    val options = listOf("This week" to thisMonday, "Next week" to thisMonday.plusWeeks(1))
+    var pick by remember { mutableStateOf(if (today.dayOfWeek >= DayOfWeek.SATURDAY) 1 else 0) }
+    val monday = options[pick].second
+    var text by remember(monday) { mutableStateOf(requests[monday].orEmpty()) }
+    var menuOpen by remember { mutableStateOf(false) }
+    val fmt = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
+    fun label(i: Int): String {
+        val m = options[i].second
+        val wk = ChicagoPlan.weekOf(m)
+        return "${options[i].first} · ${m.format(fmt)}–${m.plusDays(6).format(fmt)}" + if (wk >= 1) " · week $wk" else ""
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Plan a week") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Which week?", style = MaterialTheme.typography.titleSmall)
+                Box {
+                    OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) { Text(label(pick)) }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        options.indices.forEach { i ->
+                            DropdownMenuItem(text = { Text(label(i)) }, onClick = { pick = i; menuOpen = false })
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Directives for Claude") },
+                    placeholder = { Text("e.g. away Thursday to Saturday, long run Sunday instead, legs tired") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3
+                )
+                Text(
+                    "Saved in your Drive folder. Claude plans the week from these notes and your recent training, " +
+                        "then the calendar and the indoor bike section show the new sessions.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = { Button(onClick = { onConfirm(monday, text) }) { Text("Save & plan") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
