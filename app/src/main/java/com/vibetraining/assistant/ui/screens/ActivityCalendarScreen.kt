@@ -5,6 +5,15 @@ import com.vibetraining.assistant.ui.components.rememberDriveAccess
 import com.vibetraining.assistant.ui.viewmodel.CalendarViewModel
 import com.vibetraining.assistant.ui.viewmodel.UiEvent
 import com.vibetraining.assistant.ui.components.PrimaryButton
+import com.vibetraining.assistant.ui.components.SecondaryButton
+import com.vibetraining.assistant.ui.components.LakeCard
+import com.vibetraining.assistant.data.WeightStore
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.KeyboardType
 import com.vibetraining.assistant.ui.theme.Lake
 import com.vibetraining.assistant.ui.theme.LakeNumber
 import com.vibetraining.assistant.ui.theme.SectionLabel
@@ -143,6 +152,8 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
     var selected by rememberSaveable { mutableStateOf(today.toString()) }
     val selDate = LocalDate.parse(selected)
     val busy by viewModel.busy.collectAsState()
+    val weights by viewModel.weights.collectAsState()
+    var editingWeight by remember { mutableStateOf<LocalDate?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var viewingGym by remember { mutableStateOf<CompletedSession?>(null) }
     var pendingExport by remember { mutableStateOf<CompletedSession?>(null) }
@@ -293,6 +304,12 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
                 selDate.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)).uppercase(),
                 style = MaterialTheme.typography.titleLarge
             )
+            WeightCard(
+                date = selDate,
+                today = today,
+                weights = weights,
+                onEdit = { editingWeight = selDate }
+            )
             val plan = ChicagoPlanOverrides.dayPlan(selDate, overrides)
             val selMonday = selDate.with(DayOfWeek.MONDAY)
             overrides.weekNotes[selMonday]?.takeIf { it.isNotBlank() }?.let { note ->
@@ -339,6 +356,16 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    editingWeight?.let { d ->
+        WeightDialog(
+            date = d,
+            current = weights[d],
+            onSave = { kg -> viewModel.setWeight(d, kg); editingWeight = null },
+            onRemove = { viewModel.setWeight(d, null); editingWeight = null },
+            onDismiss = { editingWeight = null }
+        )
     }
 
     if (showPlan) {
@@ -585,6 +612,131 @@ private fun PlanWeekDialog(
             }
         },
         confirmButton = { PrimaryButton("Save & plan", onClick = { onConfirm(monday, text) }) },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+
+private fun kgText(kg: Double) = "%.1f".format(Locale.ENGLISH, kg)
+
+/** The selected day's weight, with a small trend of the last 90 days. */
+@Composable
+private fun WeightCard(
+    date: LocalDate,
+    today: LocalDate,
+    weights: Map<LocalDate, Double>,
+    onEdit: () -> Unit
+) {
+    val kg = weights[date]
+    val end = if (date.isAfter(today)) date else today
+    val start = end.minusDays(89)
+    val points = weights.filterKeys { !it.isBefore(start) && !it.isAfter(end) }.toSortedMap()
+    LakeCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                SectionLabel("Weight")
+                if (kg != null) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(kgText(kg), style = LakeNumber.Medium)
+                        Spacer(Modifier.width(4.dp))
+                        Text("kg", style = MaterialTheme.typography.bodyMedium, color = Lake.Muted)
+                    }
+                } else {
+                    Text("Not entered for this day.", style = MaterialTheme.typography.bodyMedium, color = Lake.Muted)
+                }
+            }
+            SecondaryButton(if (kg != null) "Edit" else "Add", onClick = onEdit)
+        }
+        if (points.size >= 2) {
+            WeightTrend(points, start, end, date)
+            val first = points.entries.first()
+            val last = points.entries.last()
+            val diff = last.value - first.value
+            val fmt = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
+            Text(
+                "Last 90 days · ${first.key.format(fmt)} ${kgText(first.value)} → ${last.key.format(fmt)} ${kgText(last.value)} kg" +
+                    " (" + (if (diff >= 0) "+" else "−") + kgText(kotlin.math.abs(diff)) + ")",
+                style = MaterialTheme.typography.bodySmall,
+                color = Lake.Muted
+            )
+        } else if (points.size == 1 && kg == null) {
+            Text("Add a few days to see the trend.", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+        }
+    }
+}
+
+@Composable
+private fun WeightTrend(
+    points: Map<LocalDate, Double>,
+    start: LocalDate,
+    end: LocalDate,
+    selected: LocalDate
+) {
+    val lo = points.values.min()
+    val hi = points.values.max()
+    val pad = maxOf(0.5, (hi - lo) * 0.15)
+    val yMin = lo - pad
+    val yMax = hi + pad
+    val days = (end.toEpochDay() - start.toEpochDay()).coerceAtLeast(1).toFloat()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.height(96.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(kgText(hi), style = MaterialTheme.typography.labelSmall, color = Lake.Faint)
+            Text(kgText(lo), style = MaterialTheme.typography.labelSmall, color = Lake.Faint)
+        }
+        Spacer(Modifier.width(8.dp))
+        Canvas(Modifier.weight(1f).height(96.dp).padding(horizontal = 6.dp, vertical = 5.dp)) {
+            fun at(d: LocalDate, v: Double) = Offset(
+                (d.toEpochDay() - start.toEpochDay()) / days * size.width,
+                ((yMax - v) / (yMax - yMin)).toFloat() * size.height
+            )
+            listOf(0f, 0.5f, 1f).forEach { f ->
+                drawLine(Lake.Border, Offset(0f, f * size.height), Offset(size.width, f * size.height), strokeWidth = 1f)
+            }
+            val path = Path()
+            points.entries.forEachIndexed { i, (d, v) ->
+                val o = at(d, v)
+                if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
+            }
+            drawPath(path, Lake.Blue, style = Stroke(width = 2.5.dp.toPx()))
+            points.forEach { (d, v) ->
+                val isSel = d == selected
+                drawCircle(if (isSel) Lake.Red else Lake.Blue, radius = (if (isSel) 5 else 3).dp.toPx(), center = at(d, v))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeightDialog(
+    date: LocalDate,
+    current: Double?,
+    onSave: (Double) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember(date) { mutableStateOf(current?.let(::kgText) ?: "") }
+    val kg = WeightStore.parseKg(text)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Weight · " + date.format(DateTimeFormatter.ofPattern("EEE MMM d", Locale.ENGLISH))) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6) },
+                    label = { Text("Weight") },
+                    suffix = { Text("kg") },
+                    singleLine = true,
+                    isError = text.isNotBlank() && kg == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (current != null) {
+                    TextButton(onClick = onRemove) { Text("Remove this day's weight", color = Lake.Red) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { kg?.let(onSave) }, enabled = kg != null) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

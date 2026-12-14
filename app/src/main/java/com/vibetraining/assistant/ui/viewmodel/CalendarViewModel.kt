@@ -9,6 +9,7 @@ import com.vibetraining.assistant.data.ChicagoPlan
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
 import com.vibetraining.assistant.data.DriveService
 import com.vibetraining.assistant.data.StravaNotConfigured
+import com.vibetraining.assistant.data.WeightStore
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,13 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
     init {
         ActivityStore.init(app)
         ChicagoPlanOverrides.init(app)
+        WeightStore.init(app)
     }
+
+    /** Body weight by date (kg), from the phone with a Drive copy. */
+    val weights: StateFlow<Map<LocalDate, Double>> = WeightStore.weights
+
+    fun setWeight(date: LocalDate, kg: Double?) = WeightStore.set(getApplication(), date, kg)
 
     val activities: StateFlow<Map<Long, CActivity>> = ActivityStore.activities
     private val _busy = MutableStateFlow<String?>(null)
@@ -68,7 +75,10 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
         return ChicagoPlanOverrides.state.value.version
     }
 
-    fun loadPlan() { viewModelScope.launch { runCatching { refreshPlan() } } }
+    fun loadPlan() {
+        viewModelScope.launch { runCatching { refreshPlan() } }
+        viewModelScope.launch { runCatching { WeightStore.syncWithDrive(getApplication()) } }
+    }
 
     /** Saves a plan request to Drive, then waits for Claude's answer if a trigger is set up. */
     fun submitPlan(monday: LocalDate, directives: String) {
