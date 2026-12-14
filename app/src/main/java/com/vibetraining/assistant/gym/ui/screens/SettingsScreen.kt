@@ -115,7 +115,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Settings", style = MaterialTheme.typography.headlineLarge)
+                    Text("SETTINGS", style = MaterialTheme.typography.headlineLarge)
                     MetricPill(
                         text = "v$versionName (Build $versionCode)",
                         bg = CyanContainer,

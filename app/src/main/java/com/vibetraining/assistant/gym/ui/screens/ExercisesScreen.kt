@@ -130,7 +130,7 @@ fun ExercisesScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Exercise Library", style = MaterialTheme.typography.headlineLarge)
+                        Text("EXERCISE LIBRARY", style = MaterialTheme.typography.headlineLarge)
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "${filtered.size} of ${ExerciseCatalog.all.size} illustrated exercises",
