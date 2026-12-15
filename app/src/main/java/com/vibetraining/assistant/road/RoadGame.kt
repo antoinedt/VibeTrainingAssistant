@@ -340,13 +340,14 @@ object RoadGame {
 
     fun score(t: WeekTarget, d: WeekDone, prevKm: Double?): Int {
         val ratio = if (t.km > 0) d.km / t.km else 1.0
+        // Short of the plan costs more the further short it is; over it costs fast (not getting hurt comes first).
         val volume = when {
-            t.km <= 0 -> 40.0
-            ratio < 0.9 -> 40.0 * ratio / 0.9
-            ratio <= 1.1 -> 40.0
-            else -> max(0.0, 40.0 - (ratio - 1.1) * 150.0)
+            t.km <= 0 -> 45.0
+            ratio < 0.9 -> 45.0 * (ratio / 0.9) * (ratio / 0.9)
+            ratio <= 1.1 -> 45.0
+            else -> max(0.0, 45.0 - (ratio - 1.1) * 165.0)
         }
-        val runs = if (t.runs <= 0) 20.0 else 20.0 * min(d.runs, t.runs) / t.runs
+        val runs = if (t.runs <= 0) 15.0 else 15.0 * min(d.runs, t.runs) / t.runs
         val lifts = 25.0 * min(d.gymDays, 2) / 2.0
         var care = 15.0
         if (t.longKm > 0 && d.longest > t.longKm * 1.15 + 1.0) care -= 10
