@@ -42,6 +42,7 @@ object RoadStore {
         ActivityStore.init(context)
         ChicagoPlanSync.init(context)
         RoadRulesStore.init(context)
+        RepasData.init(context)
         val f = File(context.filesDir, FILE)
         file = f
         saved = runCatching { parse(f.readText()) }.getOrDefault(RoadSave())
@@ -64,6 +65,7 @@ object RoadStore {
                 ChicagoPlanOverrides.state.value,
                 saved,
                 rules = RoadRulesStore.state.value,
+                meals = RepasData.days.value,
             )
         }
         _state.value = st

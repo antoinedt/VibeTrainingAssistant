@@ -68,6 +68,7 @@ class RoadViewModel(app: Application) : AndroidViewModel(app) {
                 val drive = DriveService(app)
                 ChicagoPlanSync.refresh(drive)
                 runCatching { RoadRulesStore.refresh(drive) }
+                runCatching { RepasData.refresh(drive) }
                 RoadStore.syncWithDrive(app)
             }
         }
@@ -80,6 +81,8 @@ class RoadViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 ActivityStore.sync(app) { _busy.value = it }
+                _busy.value = "Reading meals and drinks…"
+                runCatching { RepasData.refresh(DriveService(app)) }
                 _busy.value = "Moving you along the road…"
                 RoadStore.refresh(app)
                 runCatching { RoadStore.syncWithDrive(app) }
@@ -273,6 +276,9 @@ private fun ThisWeek(w: WeekVerdict, st: RoadState) {
             Stat("Lifts", "${w.done.gymDays} / ${RoadGame.liftsAsked(w.target, st.rules)}")
             Stat("Points", "${w.points.total}")
         }
+        RoadGame.habitsLine(w.habits)?.let {
+            Text("Repas: $it", style = MaterialTheme.typography.bodySmall, color = Lake.Text)
+        }
         PointParts(w.points)
         val going = st.streaks.filter { it.value >= 1 }
         if (going.isNotEmpty()) {
@@ -300,7 +306,7 @@ private fun PointParts(p: WeekPoints) {
         p.parts.forEach { (label, v) ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(label, style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
-                Text("+$v", style = MaterialTheme.typography.bodySmall, color = Lake.Text)
+                Text(if (v < 0) "$v" else "+$v", style = MaterialTheme.typography.bodySmall, color = if (v < 0) Lake.Red else Lake.Text)
             }
         }
     }
@@ -334,6 +340,9 @@ private fun VerdictCard(w: WeekVerdict) {
                     "${fmtKm(w.done.km)} of ${fmtKm(w.target.km)} km · ${w.done.runs} of ${w.target.runs} runs · ${w.done.gymDays} lift${if (w.done.gymDays == 1) "" else "s"}",
                     style = MaterialTheme.typography.bodySmall, color = Lake.Muted,
                 )
+                RoadGame.habitsLine(w.habits)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+                }
                 if (w.settled) {
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AssetImage("road/sarge.png", 28.dp)
@@ -367,6 +376,13 @@ private fun HowItWorks(r: RoadRules) {
                     listOf("A", "B", "C", "D").joinToString(", ") { "${r.grade[it] ?: 0} for a $it" } + ".\n\n" +
                     "Streaks: weeks in a row graded B or better, with two lifts, or with every planned run. From the second week, " +
                     "${r.streaks.perWeek} points per week in the streak, up to ${r.streaks.cap}.\n\n" +
+                    "Meals and drinks come from the Repas app. ${r.food.homeDinner} per dinner at home, " +
+                    r.food.labels.entries.joinToString(" or ") { "${it.value} more for ${it.key.lowercase()}" } + ". " +
+                    "${r.food.outFreePerWeek} meals out a week are free; ${r.food.outUnderBonus} for staying at or under that, " +
+                    "${r.food.outOver} for each one past it. ${r.drinks.dryDay} per day without a drink, " +
+                    "${r.drinks.weekGoodBonus} for a week at ${r.drinks.weekGood} drinks or fewer, ${r.drinks.weekOver} past ${r.drinks.weekMax}, " +
+                    "${r.drinks.heavyDayPoints} for each day over ${r.drinks.heavyDay}. Days you didn't log don't count either way. " +
+                    "Sarge also takes a few points off his grade for a heavy drinks week or lots of meals out.\n\n" +
                     "Each level takes more points than the last. Bosses show up as you level up, and beating one is worth ${r.bossWin}. " +
                     "Some targets earn you something for the indoor bike. Those stay a surprise.\n\n" +
                     "The point rules can change each month. A graded week keeps its points.",

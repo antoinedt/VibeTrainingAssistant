@@ -606,6 +606,23 @@ class DriveService(private val context: Context) {
         }
     }
 
+    /**
+     * The Repas app's data file (repas-donnees.json: dinners and daily drink counts), read from
+     * its "Repas" folder in My Drive, else the newest file of that name anywhere. Null when none.
+     */
+    suspend fun readRepas(): Result<String?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val drive = buildDrive() ?: error("Not signed in to Google")
+            fun find(q: String) = drive.files().list().setQ(q).setOrderBy("modifiedTime desc").setPageSize(5)
+                .setFields("files(id, name, modifiedTime)").execute().files.orEmpty()
+            val folder = find("name = 'Repas' and mimeType = 'application/vnd.google-apps.folder' and 'root' in parents and trashed = false").firstOrNull()
+            val f = folder?.let { find("name = 'repas-donnees.json' and '${it.id}' in parents and trashed = false").firstOrNull() }
+                ?: find("name = 'repas-donnees.json' and trashed = false").firstOrNull()
+                ?: return@runCatching null
+            cachedDownload(drive, f)
+        }
+    }
+
     /** The newest Road to Chicago point rules (version, raw JSON), or null when the folder has none. */
     suspend fun readRoadRules(): Result<Pair<Int, String>?> = withContext(Dispatchers.IO) {
         runCatching {

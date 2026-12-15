@@ -144,4 +144,69 @@ class RoadGameTest {
         assertEquals(60, r.streaks.cap)
         assertEquals(20.0, r.weights.perSession, 0.0)
     }
+
+    private val repas = """
+        {"format":"repas","version":2,"exportedOn":"2027-01-20",
+         "recipes":[{"name":"Saumon au four","labels":["Poisson"]},{"name":"Chili","labels":["Viande"]},{"name":"Dal","labels":["Végétarien"]}],
+         "dinners":[{"date":"2026-12-21","recipe":"Saumon au four"},{"date":"2026-12-22","recipe":"Chili"},
+                    {"date":"2026-12-23","recipe":"Restaurant"},{"date":"2026-12-24","recipe":"Dal"},{"date":"2026-12-25","recipe":"Chili"},
+                    {"date":"2026-12-28","recipe":"Restaurant"},{"date":"2026-12-29","recipe":"Restaurant"},{"date":"2026-12-30","recipe":"Buffet"},
+                    {"date":"2026-12-31","recipe":"Restaurant"},{"date":"2027-01-01","recipe":"Chili"}],
+         "drinks":[{"date":"2026-12-21","count":0},{"date":"2026-12-22","count":1},{"date":"2026-12-23","count":2},
+                   {"date":"2026-12-24","count":0},{"date":"2026-12-25","count":1},{"date":"2026-12-26","count":0},
+                   {"date":"2026-12-28","count":3},{"date":"2026-12-29","count":2},{"date":"2026-12-31","count":6},
+                   {"date":"2027-01-01","count":4},{"date":"2027-01-02","count":5},{"date":"bad","count":2},{"date":"2027-01-03","count":-1}],
+         "extra":"ignored"}
+    """.trimIndent()
+
+    @Test
+    fun repasFileReadsDinnersLabelsAndDrinks() {
+        val m = RepasData.parse(repas)
+        assertEquals("Saumon au four", m[start]?.dinner)
+        assertEquals(listOf("Poisson"), m[start]?.labels)
+        assertEquals(0, m[start]?.drinks)
+        assertEquals(null, m[LocalDate.of(2026, 12, 30)]?.drinks) // not logged, not zero
+        assertEquals(null, m[LocalDate.of(2027, 1, 3)]) // negative count skipped
+    }
+
+    @Test
+    fun goodHabitsEarnPointsAndHeavyWeeksCostSome() {
+        val r = RoadRules()
+        val meals = RepasData.parse(repas)
+        val good = RoadGame.habits(start, meals, r)
+        assertEquals(5, good.dinners); assertEquals(1, good.out); assertEquals(6, good.drinkDays); assertEquals(4, good.drinks); assertEquals(3, good.dryDays)
+        assertEquals(6, good.labelPoints) // fish + veg
+        val bad = RoadGame.habits(start.plusWeeks(1), meals, r)
+        assertEquals(4, bad.out); assertEquals(20, bad.drinks); assertEquals(2, bad.heavyDays)
+
+        val t = WeekTarget(18.0, 3, 8.0, true, 0, 2)
+        val acts = listOf(run(start, 5.0), run(start.plusDays(2), 5.0), run(start.plusDays(4), 8.0))
+        val none = RoadGame.weekPoints(r, t, acts, 2)
+        val withGood = RoadGame.weekPoints(r, t, acts, 2, h = good)
+        val withBad = RoadGame.weekPoints(r, t, acts, 2, h = bad)
+        println("none ${none.total} good ${withGood.total} ${withGood.parts} bad ${withBad.total} ${withBad.parts}")
+        assertEquals(4 * 5 + 6 + 15 + 3 * 5 + 20, withGood.total - none.total)
+        assertTrue(withBad.total < none.total)
+
+        val d = WeekDone(18.0, 3, 8.0, 2)
+        val base = RoadGame.score(t, d, 17.0)
+        assertTrue(RoadGame.score(t, d, 17.0, bad, r) <= base - 8 - 8 - 4)
+        assertTrue(RoadGame.score(t, d, 17.0, good, r) >= base)
+        assertEquals(base, RoadGame.score(t, d, 17.0, WeekHabits(), r)) // nothing logged changes nothing
+    }
+
+    @Test
+    fun mealsAndDrinksCountInTheWeekAndAreSaved() {
+        val acts = (1..2).flatMap { week(it, listOf(0 to 5.0, 2 to 5.0, 4 to 8.0), listOf(1, 3)) }
+        val today = LocalDate.of(2027, 1, 6)
+        val meals = RepasData.parse(repas)
+        val (plain, _) = RoadGame.compute(today, acts, emptyList(), plan, ChicagoOverrides(), RoadSave(), rules = RoadRules(version = 2))
+        val (st, save) = RoadGame.compute(today, acts, emptyList(), plan, ChicagoOverrides(), RoadSave(), rules = RoadRules(version = 2), meals = meals)
+        println("plain ${plain.weeks.map { it.points.total to it.grade }} with ${st.weeks.map { it.points.total to it.grade }} lines ${st.weeks.map { it.line }}")
+        assertTrue(st.weeks[0].points.total > plain.weeks[0].points.total)
+        assertTrue(st.weeks[1].points.total < plain.weeks[1].points.total)
+        assertEquals(20, save.verdicts.first { it.n == 2 }.drinks)
+        assertEquals(4, save.verdicts.first { it.n == 2 }.mealsOut)
+        assertEquals("1 dinners at home, 4 out · 20 drinks (5 days logged)".replace("1 dinners", "1 dinner"), RoadGame.habitsLine(st.weeks[1].habits))
+    }
 }

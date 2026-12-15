@@ -1,0 +1,82 @@
+{
+  "note": "Dec 2026, version 2: meals and drinks from the Repas app (his ask, Dec 15). Dinners at home, meals out, days without a drink and the week's drinks add or take away points; Sarge's grade also drops a little for a heavy drinks week or many meals out.",
+  "run": {
+    "perKm": 3.0
+  },
+  "ride": {
+    "perMin": 0.4,
+    "dayCap": 60.0
+  },
+  "weights": {
+    "perSession": 20.0
+  },
+  "other": {
+    "perMin": 0.25,
+    "dayCap": 30.0
+  },
+  "plan": {
+    "perSession": 10,
+    "allDone": 30,
+    "kmOnPlan": 20,
+    "kmBitMore": 10,
+    "liftsPerWeek": 2,
+    "extraLift": 10,
+    "extraLiftMax": 1,
+    "runKmCapOfPlan": 1.2
+  },
+  "grade": {
+    "A": 40,
+    "B": 25,
+    "C": 10,
+    "D": 0
+  },
+  "streaks": {
+    "perWeek": 10,
+    "cap": 60,
+    "kinds": [
+      "plan",
+      "lifts",
+      "runs"
+    ]
+  },
+  "bossWin": 100,
+  "levels": {
+    "base": 100.0,
+    "exponent": 1.6
+  },
+  "food": {
+    "homeDinner": 5,
+    "labels": {
+      "Végétarien": 3,
+      "Poisson": 3
+    },
+    "outNames": [
+      "Restaurant",
+      "Buffet",
+      "Resto",
+      "Take-out",
+      "Livraison"
+    ],
+    "outFreePerWeek": 2,
+    "outUnderBonus": 15,
+    "minLogged": 5,
+    "outOver": -5
+  },
+  "drinks": {
+    "dryDay": 5,
+    "weekGood": 6,
+    "weekGoodBonus": 20,
+    "minLoggedDays": 5,
+    "weekMax": 12,
+    "weekOver": -20,
+    "heavyDay": 4,
+    "heavyDayPoints": -10
+  },
+  "sargeHabits": {
+    "drinksOverWeekMax": 8,
+    "perHeavyDay": 4,
+    "heavyDayMax": 8,
+    "manyMealsOut": 4,
+    "goodDrinkWeek": 3
+  }
+}
