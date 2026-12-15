@@ -7,7 +7,7 @@ The Calendar's **Plan** button lets Antoine ask Claude to plan this week or next
 `chicago_plan_request_<monday>.json`, one per week (a new request for the same week replaces it):
 
 ```json
-{"weekStart": "2026-12-21", "weekEnd": "2026-12-27", "planWeek": 2,
+{"weekStart": "2026-12-28", "weekEnd": "2027-01-03", "planWeek": 2,
  "directives": "away Thu to Sat, long run Sunday", "requestedAt": "…", "status": "pending"}
 ```
 
@@ -41,3 +41,5 @@ versions are never overwritten. Carry forward every earlier day and note.
   bike section; without them the app reads text like `5 x 3 min hard, 2 min easy` or `easy spin`.
 - Adding the request's Monday to `handled` clears the "waiting for Claude" line in the Calendar.
 - Tuesday and Thursday are office days: no runs.
+- Week 1 of the winter base plan starts Mon Dec 21, 2026 (moved from Dec 14 at Antoine's ask);
+  `planWeek` counts from there and is 0 or less before it.
