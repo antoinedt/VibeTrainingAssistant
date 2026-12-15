@@ -203,10 +203,11 @@ class RoadGameTest {
         val (plain, _) = RoadGame.compute(today, acts, emptyList(), plan, ChicagoOverrides(), RoadSave(), rules = RoadRules(version = 2))
         val (st, save) = RoadGame.compute(today, acts, emptyList(), plan, ChicagoOverrides(), RoadSave(), rules = RoadRules(version = 2), meals = meals)
         println("plain ${plain.weeks.map { it.points.total to it.grade }} with ${st.weeks.map { it.points.total to it.grade }} lines ${st.weeks.map { it.line }}")
-        assertTrue(st.weeks[0].points.total > plain.weeks[0].points.total)
-        assertTrue(st.weeks[1].points.total < plain.weeks[1].points.total)
+        fun pts(s: RoadState, n: Int) = s.weeks.first { it.n == n }.points.total
+        assertTrue(pts(st, 1) > pts(plain, 1))
+        assertTrue(pts(st, 2) < pts(plain, 2))
         assertEquals(20, save.verdicts.first { it.n == 2 }.drinks)
         assertEquals(4, save.verdicts.first { it.n == 2 }.mealsOut)
-        assertEquals("1 dinners at home, 4 out · 20 drinks (5 days logged)".replace("1 dinners", "1 dinner"), RoadGame.habitsLine(st.weeks[1].habits))
+        assertEquals("1 dinners at home, 4 out · 20 drinks (5 days logged)".replace("1 dinners", "1 dinner"), RoadGame.habitsLine(st.weeks.first { it.n == 2 }.habits))
     }
 }
