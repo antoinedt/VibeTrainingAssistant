@@ -41,6 +41,7 @@ object RoadStore {
         appContext = context.applicationContext
         ActivityStore.init(context)
         ChicagoPlanSync.init(context)
+        RoadRulesStore.init(context)
         val f = File(context.filesDir, FILE)
         file = f
         saved = runCatching { parse(f.readText()) }.getOrDefault(RoadSave())
@@ -62,6 +63,7 @@ object RoadStore {
                 ChicagoPlan.state.value,
                 ChicagoPlanOverrides.state.value,
                 saved,
+                rules = RoadRulesStore.state.value,
             )
         }
         _state.value = st
@@ -107,7 +109,10 @@ object RoadStore {
 
     internal fun merge(a: RoadSave, b: RoadSave): RoadSave {
         // A grade, once given, stays: the first one given wins.
-        val v = (a.verdicts + b.verdicts).groupBy { it.n }.map { (_, l) -> l.minByOrNull { it.savedAt }!! }
+        // Points filled in later for the same grade keep the grade's time, so the copy with points wins the tie.
+        val v = (a.verdicts + b.verdicts).groupBy { it.n }.map { (_, l) ->
+            l.sortedWith(compareBy({ it.savedAt }, { if (it.points >= 0) 0 else 1 })).first()
+        }
         // A boss that was settled wins over one still running; else the first one started.
         val bs = (a.bosses + b.bosses).groupBy { it.level }.map { (_, l) ->
             l.filter { it.status != "active" }.minByOrNull { it.savedAt } ?: l.minByOrNull { it.savedAt }!!

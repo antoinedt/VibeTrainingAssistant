@@ -15,7 +15,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /*
  * Road to Chicago: the game layer over the Chicago plan.
@@ -27,8 +26,12 @@ import kotlin.math.sqrt
  *    Tuesday, so Monday's Strava sync is in). It rewards what Antoine asked for: no
  *    injury (no big jumps, long run not past the plan), running the planned km, and
  *    two weight sessions.
- *  - Levels: XP = map km + 5 per gym day + 30 per boss beaten. Level L starts at
- *    12 x (L-1)^2 XP. A boss shows up at levels 3, 5, 7, ... one at a time.
+ *  - Points: every run, ride, lift and other activity earns points, plus points for
+ *    doing the plan's sessions (a bit more counts, too much doesn't), Sarge's grade and
+ *    streaks. The point rules come from Drive (road_rules_<n>.json, see RoadRules.kt),
+ *    so they can change every month; a graded week keeps its points.
+ *  - Levels: each level takes more points than the last. A boss shows up at levels
+ *    3, 5, 7, ... one at a time, and beating it adds points.
  *  - Unlocks for the indoor bike, earned by run and gym targets, never listed in the
  *    app before they are earned.
  *
@@ -94,7 +97,17 @@ object Grade {
 }
 
 /** What the plan asked for in one Monday-to-Sunday week. */
-data class WeekTarget(val km: Double, val runs: Int, val longKm: Double, val fromPlan: Boolean)
+data class WeekTarget(
+    val km: Double,
+    val runs: Int,
+    val longKm: Double,
+    val fromPlan: Boolean,
+    val bikes: Int = 0,
+    val lifts: Int = 0,
+)
+
+/** A week's points, by where they came from (in order). */
+data class WeekPoints(val total: Int, val parts: List<Pair<String, Int>>)
 
 /** What was done in one week. */
 data class WeekDone(val km: Double, val runs: Int, val longest: Double, val gymDays: Int)
@@ -109,6 +122,8 @@ data class WeekVerdict(
     val line: String,
     /** False for the week in progress and for a week not yet graded (graded on its Tuesday). */
     val settled: Boolean,
+    /** Points so far; grade and streak points are added when Sarge grades the week. */
+    val points: WeekPoints = WeekPoints(0, emptyList()),
 )
 
 @Serializable
@@ -125,6 +140,12 @@ data class SavedVerdict(
     val gym: Int,
     val longest: Double = 0.0,
     val savedAt: Long = 0,
+    /** Points the week got when it was graded (-1 in files from before points). */
+    val points: Int = -1,
+    val parts: Map<String, Int> = emptyMap(),
+    /** The point rules version used. */
+    val rules: Int = -1,
+    val plannedLifts: Int = 2,
 )
 
 /* ---------------------------------------------------------------- bosses */
@@ -290,13 +311,16 @@ data class RoadState(
     val pastBosses: List<BossView>,
     val unlocked: Set<String>,
     val unseen: List<UnlockDef>,
+    val rules: RoadRules = RoadRules(version = -1),
+    /** Weeks in a row, as of the last graded week: "plan", "lifts", "runs". */
+    val streaks: Map<String, Int> = emptyMap(),
 ) {
     val arrived: Boolean get() = mapKm >= Route.TOTAL
     val laps: Int get() = if (arrived) floor((mapKm - Route.TOTAL) / 42.195).toInt() else 0
 
     companion object {
         fun empty(start: LocalDate) = RoadState(
-            start, false, 0.0, 0.0, 0, 1, 0, 12, null, emptyList(), null, emptyList(), emptySet(), emptyList(),
+            start, false, 0.0, 0.0, 0, 1, 0, RoadRules().pointsFor(2), null, emptyList(), null, emptyList(), emptySet(), emptyList(),
         )
     }
 }
@@ -304,8 +328,6 @@ data class RoadState(
 object RoadGame {
     private val KM = Regex("""(\d+(?:[.,]\d+)?)\s*km""", RegexOption.IGNORE_CASE)
 
-    fun levelFor(xp: Int): Int = floor(sqrt(max(0, xp) / 12.0)).toInt() + 1
-    fun xpFor(level: Int): Int = 12 * (level - 1) * (level - 1)
 
     private fun kmIn(item: PlannedItem): Double? =
         KM.find(item.title + " " + item.detail)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
@@ -320,6 +342,8 @@ object RoadGame {
     ): WeekTarget {
         val items = (0..6).flatMap { ChicagoPlanOverrides.dayPlan(monday.plusDays(it.toLong()), overrides, plan) }
         val runs = items.filter { it.kind == PlannedItem.RUN }
+        val bikes = items.count { it.kind == PlannedItem.BIKE }
+        val lifts = items.count { it.kind == PlannedItem.GYM }
         val week = plan.weeks.firstOrNull { !monday.isBefore(it.start) && !monday.isAfter(it.end) }
         if (runs.isEmpty() && week == null) {
             val avg = if (recentKm.isEmpty()) 20.0 else recentKm.average()
@@ -328,7 +352,7 @@ object RoadGame {
         val parsed = runs.map { kmIn(it) }
         val km = if (runs.isNotEmpty() && parsed.all { it != null }) parsed.sumOf { it!! } else week?.km ?: parsed.sumOf { it ?: 0.0 }
         val long = parsed.filterNotNull().maxOrNull() ?: week?.longKm ?: 0.0
-        return WeekTarget(km, runs.size, max(long, week?.longKm ?: 0.0).takeIf { it > 0 } ?: long, true)
+        return WeekTarget(km, runs.size, max(long, week?.longKm ?: 0.0).takeIf { it > 0 } ?: long, true, bikes, lifts)
     }
 
     fun done(monday: LocalDate, runs: List<CActivity>, gymDays: Set<LocalDate>, upTo: LocalDate? = null): WeekDone {
@@ -354,6 +378,73 @@ object RoadGame {
         if (prevKm != null && prevKm >= 10 && d.km > prevKm * 1.2 && d.km > t.km * 1.1) care -= 10
         return (volume + runs + lifts + max(0.0, care)).roundToInt().coerceIn(0, 100)
     }
+
+    /** Lifts a week asks for: what the plan has, at least the rules' weekly number. */
+    fun liftsAsked(t: WeekTarget, rules: RoadRules) = max(t.lifts, rules.plan.liftsPerWeek)
+
+    private fun ratePoints(acts: List<CActivity>, rate: Rate): Double =
+        acts.groupBy { it.date }.values.sumOf { day ->
+            val p = day.sumOf { it.km * rate.perKm + it.movingSec / 60.0 * rate.perMin + rate.perSession }
+            if (rate.dayCap > 0) min(p, rate.dayCap) else p
+        }
+
+    /**
+     * Points for one week from its activities and the plan. Grade and streak points are
+     * only added once the week is graded ([grade] and [streaks] given).
+     */
+    fun weekPoints(
+        rules: RoadRules,
+        t: WeekTarget,
+        week: List<CActivity>,
+        gymDays: Int,
+        grade: String? = null,
+        streaks: Map<String, Int> = emptyMap(),
+    ): WeekPoints {
+        val parts = mutableListOf<Pair<String, Int>>()
+        fun add(label: String, v: Double) { val r = v.roundToInt(); if (r != 0) parts += label to r }
+        val runs = week.filter { it.isRun && it.km >= 1.0 }
+        val rides = week.filter { it.isRide }
+        val other = week.filter { !it.isRun && !it.isRide && !it.isStrength && it.movingSec >= 600 }
+        val runKm = runs.sumOf { it.km }
+        val runPts = ratePoints(runs, rules.run)
+        val capKm = if (t.fromPlan && t.km > 0 && rules.plan.runKmCapOfPlan > 0) t.km * rules.plan.runKmCapOfPlan else Double.MAX_VALUE
+        add("Running", if (runKm > capKm) runPts * capKm / runKm else runPts)
+        add("Bike", ratePoints(rides, rules.ride))
+        add("Weights", gymDays * rules.weights.perSession)
+        add("Other activities", ratePoints(other, rules.other))
+
+        val p = rules.plan
+        val lifts = liftsAsked(t, rules)
+        val matched = min(runs.size, t.runs) + min(rides.size, t.bikes) + min(gymDays, lifts)
+        val asked = t.runs + t.bikes + lifts
+        add("Planned sessions done", matched * p.perSession.toDouble())
+        if (asked > 0 && matched >= asked) add("Every session done", p.allDone.toDouble())
+        if (t.km > 0) {
+            val ratio = runKm / t.km
+            if (ratio >= 0.9 && ratio <= 1.1) add("Run km on plan", p.kmOnPlan.toDouble())
+            if (ratio >= 1.0 && ratio <= 1.1) add("A bit more than planned", p.kmBitMore.toDouble())
+        }
+        add("Extra lift", min(max(0, gymDays - lifts), p.extraLiftMax) * p.extraLift.toDouble())
+        if (grade != null) add("Sarge's $grade", (rules.grade[grade] ?: 0).toDouble())
+        streaks.forEach { (kind, n) ->
+            if (n >= 2) add(streakLabel(kind, n), min(rules.streaks.perWeek * n, rules.streaks.cap).toDouble())
+        }
+        return WeekPoints(parts.sumOf { it.second }, parts)
+    }
+
+    fun streakLabel(kind: String, n: Int) = when (kind) {
+        "plan" -> "B or better, $n weeks in a row"
+        "lifts" -> "Two lifts, $n weeks in a row"
+        "runs" -> "Every planned run, $n weeks in a row"
+        else -> "$kind streak, $n weeks"
+    }
+
+    /** Whether a graded week keeps each streak going. */
+    private fun streakHits(grade: String, runs: Int, plannedRuns: Int, gym: Int, liftsAsked: Int) = mapOf(
+        "plan" to (grade == "A" || grade == "B"),
+        "lifts" to (gym >= liftsAsked),
+        "runs" to (plannedRuns > 0 && runs >= plannedRuns),
+    )
 
     /** Sarge's one line on a week, in his voice, from what stood out. */
     fun sargeLine(n: Int, grade: String, t: WeekTarget, d: WeekDone, prevKm: Double?): String {
@@ -420,12 +511,14 @@ object RoadGame {
         overrides: ChicagoOverrides,
         saved: RoadSave,
         now: Long = System.currentTimeMillis(),
+        rules: RoadRules = RoadRules(version = -1),
     ): Pair<RoadState, RoadSave> {
         val start = plan.start.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val inRange = activities.filter { !it.date.isBefore(start) && !it.date.isAfter(today) }
         val runs = activities.filter { it.isRun && it.km >= 1.0 && !it.date.isBefore(start) && !it.date.isAfter(today) }
         val gymDays = (gymSessionDates + activities.filter { it.isStrength }.map { it.date })
             .filter { !it.isBefore(start) && !it.isAfter(today) }.toSet()
-        if (today.isBefore(start)) return RoadState.empty(start) to saved
+        if (today.isBefore(start)) return RoadState.empty(start).copy(rules = rules, levelNext = rules.pointsFor(2)) to saved
 
         val savedV = saved.verdicts.associateBy { it.n }.toMutableMap()
         val thisMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -437,6 +530,8 @@ object RoadGame {
         val recentKm = ArrayDeque<Double>()
         var recentLongest = 0.0
         var prevKm: Double? = null
+        var weekPointsTotal = 0
+        val streak = mutableMapOf<String, Int>()
         for (n in 1..weekCount) {
             val monday = start.plusWeeks((n - 1).toLong())
             val target = target(monday, plan, overrides, recentKm.toList(), recentLongest)
@@ -444,18 +539,38 @@ object RoadGame {
             val done = done(monday, runs, gymDays, if (isCurrent) today else null)
             val gradeDay = monday.plusDays(8) // the Tuesday after
             val sv = savedV[n]
+            val weekActs = inRange.filter { !it.date.isBefore(monday) && !it.date.isAfter(monday.plusDays(6)) }
+            fun nextStreaks(hits: Map<String, Boolean>): Map<String, Int> =
+                rules.streaks.kinds.associateWith { k -> if (hits[k] == true) (streak[k] ?: 0) + 1 else 0 }
             val verdict = when {
-                sv != null -> WeekVerdict(n, monday, WeekTarget(sv.plannedKm, sv.plannedRuns, target.longKm, target.fromPlan),
-                    WeekDone(sv.km, sv.runs, sv.longest, sv.gym), sv.grade, sv.score, sv.line, true)
+                sv != null -> {
+                    val t = WeekTarget(sv.plannedKm, sv.plannedRuns, target.longKm, target.fromPlan, target.bikes, target.lifts)
+                    val d = WeekDone(sv.km, sv.runs, sv.longest, sv.gym)
+                    val st = nextStreaks(streakHits(sv.grade, sv.runs, sv.plannedRuns, sv.gym, sv.plannedLifts))
+                    val pts = if (sv.points >= 0) WeekPoints(sv.points, sv.parts.toList())
+                    else weekPoints(rules, target, weekActs, done.gymDays, sv.grade, st)
+                    if (sv.points < 0) savedV[n] = sv.copy(points = pts.total, parts = pts.parts.toMap(), rules = rules.version,
+                        plannedLifts = liftsAsked(target, rules))
+                    streak.putAll(st)
+                    WeekVerdict(n, monday, t, d, sv.grade, sv.score, sv.line, true, pts)
+                }
                 else -> {
                     val s = score(target, done, prevKm)
                     val g = Grade.of(s)
-                    val v = WeekVerdict(n, monday, target, done, g, s, sargeLine(n, g, target, done, prevKm), !today.isBefore(gradeDay))
+                    val settledNow = !today.isBefore(gradeDay)
+                    val pts = if (settledNow) {
+                        val st = nextStreaks(streakHits(g, done.runs, target.runs, done.gymDays, liftsAsked(target, rules)))
+                        streak.putAll(st)
+                        weekPoints(rules, target, weekActs, done.gymDays, g, st)
+                    } else weekPoints(rules, target, weekActs.filter { !it.date.isAfter(today) }, done.gymDays)
+                    val v = WeekVerdict(n, monday, target, done, g, s, sargeLine(n, g, target, done, prevKm), settledNow, pts)
                     if (v.settled) savedV[n] = SavedVerdict(n, monday.toString(), g, s, v.line, round1(done.km), round1(target.km),
-                        done.runs, target.runs, done.gymDays, round1(done.longest), now)
+                        done.runs, target.runs, done.gymDays, round1(done.longest), now,
+                        pts.total, pts.parts.toMap(), rules.version, liftsAsked(target, rules))
                     v
                 }
             }
+            weekPointsTotal += verdict.points.total
             if (verdict.settled) mapKm += verdict.done.km * Grade.pace(verdict.grade)
             else { mapKm += verdict.done.km; provisional += verdict.done.km }
             if (isCurrent) current = verdict else weeks += verdict
@@ -469,7 +584,7 @@ object RoadGame {
         val bosses = saved.bosses.associateBy { it.level }.toMutableMap()
         fun xpNow(): Int {
             val won = bosses.values.count { it.status == "won" }
-            return (mapKm + 5 * gymDays.size + 30 * won).roundToInt()
+            return weekPointsTotal + rules.bossWin * won
         }
         val weekFn = { monday: LocalDate ->
             Triple(target(monday, plan, overrides, emptyList(), recentLongest), done(monday, runs, gymDays, today), monday)
@@ -485,7 +600,7 @@ object RoadGame {
                 else if (today.isAfter(LocalDate.parse(b.to).plusDays(1))) { bosses[b.level] = b.copy(status = "escaped", doneOn = b.to, savedAt = now); changed = true }
             }
             if (bosses.values.none { it.status == "active" }) {
-                val level = levelFor(xpNow())
+                val level = rules.levelFor(xpNow())
                 val nextLevel = Bosses.levelsFrom(level).firstOrNull { it !in bosses }
                 if (nextLevel != null) {
                     val def = Bosses.forLevel(nextLevel)
@@ -504,7 +619,7 @@ object RoadGame {
             }
         }
         val xp = xpNow()
-        val level = levelFor(xp)
+        val level = rules.levelFor(xp)
 
         fun view(b: SavedBoss): BossView {
             val def = Bosses.all.firstOrNull { it.key == b.key } ?: Bosses.all.first()
@@ -544,14 +659,16 @@ object RoadGame {
             provisionalKm = provisional,
             xp = xp,
             level = level,
-            levelFloor = xpFor(level),
-            levelNext = xpFor(level + 1),
+            levelFloor = rules.pointsFor(level),
+            levelNext = rules.pointsFor(level + 1),
             current = current,
             weeks = weeks.sortedByDescending { it.n },
             boss = boss,
             pastBosses = past,
             unlocked = unlocks.keys,
             unseen = unlocks.values.filter { !it.seen }.sortedBy { it.on }.mapNotNull { Unlocks.byKey(it.key) },
+            rules = rules,
+            streaks = streak.toMap(),
         )
         val save = RoadSave(
             verdicts = savedV.values.sortedBy { it.n },

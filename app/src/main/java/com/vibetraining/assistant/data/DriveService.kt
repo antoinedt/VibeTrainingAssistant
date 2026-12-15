@@ -606,6 +606,16 @@ class DriveService(private val context: Context) {
         }
     }
 
+    /** The newest Road to Chicago point rules (version, raw JSON), or null when the folder has none. */
+    suspend fun readRoadRules(): Result<Pair<Int, String>?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val drive = buildDrive() ?: error("Not signed in to Google")
+            val f = latestVersion(listFolder(drive), com.vibetraining.assistant.road.RoadRulesStore.BASE, "json") ?: return@runCatching null
+            val ver = Regex("_(\\d+)\\.json$").find(f.name)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            ver to cachedDownload(drive, f)
+        }
+    }
+
     /** The newest Chicago plan overrides (version, raw JSON), or null when Claude hasn't written any yet. */
     suspend fun readChicagoOverrides(): Result<Pair<Int, String>?> = withContext(Dispatchers.IO) {
         runCatching {
