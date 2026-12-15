@@ -330,7 +330,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
             val dayActs = actsByDate[selDate].orEmpty().sortedBy { it.start }
             val dayGym = gymByDate[selDate].orEmpty().sortedBy { it.startedAt }
             if (plan.isNotEmpty()) {
-                SectionLabel("Planned · Chicago 2027 week ${ChicagoPlan.weekOf(selDate)}" +
+                SectionLabel("Planned" + ChicagoPlan.weekOf(selDate).let { if (it >= 1) " · Chicago 2027 week $it" else "" } +
                     if (ChicagoPlanOverrides.isOverridden(selDate, overrides)) " · planned by Claude" else "")
                 plan.forEach { p ->
                     ItemRow(plannedColor(p), outlined = true, title = p.title, detail = p.detail)

@@ -8,7 +8,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /*
- * Chicago Marathon 2027 — winter base block (Dec 14, 2026 → May 30, 2027).
+ * Chicago Marathon 2027 — winter base block (Dec 21, 2026 → Jun 6, 2027).
  *
  * Everything the Chicago section stores lives in ONE file in the training Drive
  * folder, `chicago_log.json`, so it can be read for analysis outside the app:
@@ -16,7 +16,7 @@ import java.time.temporal.ChronoUnit
  *   {
  *     "version": 1,
  *     "updated": "<ISO instant>",
- *     "plan_start": "2026-12-14",
+ *     "plan_start": "2026-12-21",
  *     "activities": [ {id, name, sport, date, start, km, moving_s, elev_m, avg_hr, effort}, … ],
  *     "checkins":   [ {id, date, type, effort, pain, where:[…], note, saved_at}, … ],
  *     "weeknotes":  [ {n, text, saved_at}, … ]
@@ -44,7 +44,7 @@ data class PlanWeek(
 }
 
 object ChicagoPlan {
-    val START: LocalDate = LocalDate.of(2026, 12, 14)
+    val START: LocalDate = LocalDate.of(2026, 12, 21)
     val RACE_DAY: LocalDate = LocalDate.of(2027, 10, 10)
 
     /** Strava activities from this date on are pulled (a little before week 1 for context). */
