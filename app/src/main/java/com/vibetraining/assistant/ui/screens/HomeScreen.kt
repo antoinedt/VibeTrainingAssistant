@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DirectionsBike
@@ -33,7 +32,6 @@ import com.vibetraining.assistant.ui.theme.Lake
 @Composable
 fun HomeScreen(
     onCalendar: () -> Unit,
-    onCompare: () -> Unit,
     onGym: () -> Unit,
     onArchive: () -> Unit,
     onBike: () -> Unit,
@@ -100,9 +98,8 @@ fun HomeScreen(
             ) {
                 MainButton("Calendar", "Everything done · what's planned", Icons.Rounded.CalendarMonth, Lake.Blue, onCalendar)
                 MainButton("Indoor bike", "Interval sessions · side-scroller", Icons.Rounded.DirectionsBike, Lake.Ride, onBike)
-                MainButton("Compare", "Montréal · Chicago · Berlin", Icons.Rounded.BarChart, Lake.Blue, onCompare)
                 MainButton("Gym", "VibeGym sessions and workouts", Icons.Rounded.FitnessCenter, Lake.Gym, onGym)
-                MainButton("Archive", "Log Chicago 26", Icons.Rounded.Archive, Lake.Blue, onArchive)
+                MainButton("Archive", "Log Chicago 26 · Compare", Icons.Rounded.Archive, Lake.Blue, onArchive)
             }
 
             Spacer(modifier = Modifier.height(24.dp))
