@@ -61,7 +61,7 @@ shot 13-home
 tap "ROAD TO CHICAGO"; sleep 4; shot 14-road
 down; shot 15-road-2; down; shot 16-road-3; down; shot 17-road-4; down; shot 18-road-5
 adb shell "run-as $PKG cat files/road_to_chicago.json" > shots/road_to_chicago.json
-home; tap "Indoor bike"; sleep 4; shot 19-bike
+home; tap "INDOOR BIKE"; sleep 4; shot 19-bike
 down; shot 20-bike-2
 tap "Each look" && { sleep 2; shot 21-chaser-menu; tap "Hover cruiser"; sleep 2; }
 shot 22-bike-chaser
