@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.vibetraining.assistant.road.RoadGameTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-15T02:51:38" hostname="runnervm5g69j" time="0.176">
+  <properties/>
+  <testcase name="nothingBeforeTheStart" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.051"/>
+  <testcase name="levelsAndBosses" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.001"/>
+  <testcase name="tooMuchTooSoonIsMarkedDown" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.066"/>
+  <testcase name="mergeKeepsFirstGradeAndSettledBoss" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.023"/>
+  <testcase name="aSensibleWinterGetsGoodGradesAndMovesAlong" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.032"/>
+  <system-out><![CDATA[w2 D 40 Too much, too soon. 56 km against 21 planned. Rest is training too.
+weeks=[6:B:85:true:30.0/22.0, 5:A:95:true:26.0/22.0, 4:A:100:true:24.0/22.0, 3:B:80:true:18.0/22.0, 2:A:100:true:21.0/22.0, 1:B:80:true:18.0/22.0]
+map=145.20000000000002 xp=205 level=5 boss=storm past=[]
+unlocked=[chaser_calico, chaser_chrome, chaser_mech, rider_bleu] lines=[Solid, but you left 8.0 km on the road., No notes. Well, one: keep it boring like that., That's how it's done. On plan, legs intact., Easy, hotshot. 22 km when the plan said 18. Injured runners don't reach Grant Park., No notes. Well, one: keep it boring like that., Easy, hotshot. 22 km when the plan said 18. Injured runners don't reach Grant Park.]
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
