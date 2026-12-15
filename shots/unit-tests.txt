@@ -1,8 +1,8 @@
 Initialized native services in: /home/runner/.gradle/native
 Initialized jansi services in: /home/runner/.gradle/native
 Received JVM installation metadata from '/usr/lib/jvm/temurin-17-jdk-amd64': {JAVA_HOME=/usr/lib/jvm/temurin-17-jdk-amd64, JAVA_VERSION=17.0.21.1, JAVA_VENDOR=Eclipse Adoptium, RUNTIME_NAME=OpenJDK Runtime Environment, RUNTIME_VERSION=17.0.21.1+2, VM_NAME=OpenJDK 64-Bit Server VM, VM_VERSION=17.0.21.1+2, VM_VENDOR=Eclipse Adoptium, OS_ARCH=amd64}
-The client will now receive all logging from the daemon (pid: 2217). The daemon log file: /home/runner/.gradle/daemon/8.7/daemon-2217.out.log
-Starting 2nd build in daemon [uptime: 3 mins 6.212 secs, performance: 96%, GC rate: 0.00/s, heap usage: 0% of 2 GiB]
+The client will now receive all logging from the daemon (pid: 2245). The daemon log file: /home/runner/.gradle/daemon/8.7/daemon-2245.out.log
+Starting 2nd build in daemon [uptime: 3 mins 3.165 secs, performance: 96%, GC rate: 0.00/s, heap usage: 0% of 2 GiB]
 Closing daemon's stdin at end of input.
 The daemon will no longer process any standard input.
 Using 4 worker leases.
@@ -180,73 +180,65 @@ Resolve mutations for :app:checkKotlinGradlePluginConfigurationErrors (Thread[Ex
 
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 Skipping task ':app:checkKotlinGradlePluginConfigurationErrors' as task onlyIf 'errorDiagnostics are present' is false.
-Resolve mutations for :app:preBuild (Thread[included builds,5,main]) started.
-:app:preBuild (Thread[included builds,5,main]) started.
+Resolve mutations for :app:preBuild (Thread[Execution worker,5,main]) started.
+:app:preBuild (Thread[Execution worker,5,main]) started.
 
 > Task :app:preBuild UP-TO-DATE
 Skipping task ':app:preBuild' as it has no actions.
-Resolve mutations for :app:preDebugBuild (Thread[included builds,5,main]) started.
-:app:preDebugBuild (Thread[included builds,5,main]) started.
+Resolve mutations for :app:preDebugBuild (Thread[Execution worker,5,main]) started.
+:app:preDebugBuild (Thread[Execution worker,5,main]) started.
 
 > Task :app:preDebugBuild UP-TO-DATE
 Skipping task ':app:preDebugBuild' as it has no actions.
-Resolve mutations for :app:checkDebugAarMetadata (Thread[included builds,5,main]) started.
-:app:checkDebugAarMetadata (Thread[included builds,5,main]) started.
+Resolve mutations for :app:checkDebugAarMetadata (Thread[Execution worker,5,main]) started.
+:app:checkDebugAarMetadata (Thread[Execution worker,5,main]) started.
 
 > Task :app:checkDebugAarMetadata UP-TO-DATE
+Transforming play-services-auth-21.2.0.aar (com.google.android.gms:play-services-auth:21.2.0) with ExtractAarTransform
+Transforming play-services-auth-21.2.0.aar (com.google.android.gms:play-services-auth:21.2.0) with AarTransform
 Transforming play-services-auth-api-phone-18.0.2.aar (com.google.android.gms:play-services-auth-api-phone:18.0.2) with ExtractAarTransform
 Transforming play-services-auth-api-phone-18.0.2.aar (com.google.android.gms:play-services-auth-api-phone:18.0.2) with AarTransform
-Transforming webkit-1.11.0.aar (androidx.webkit:webkit:1.11.0) with ExtractAarTransform
-Transforming play-services-auth-21.2.0.aar (com.google.android.gms:play-services-auth:21.2.0) with ExtractAarTransform
-Transforming webkit-1.11.0.aar (androidx.webkit:webkit:1.11.0) with AarTransform
-Transforming play-services-auth-21.2.0.aar (com.google.android.gms:play-services-auth:21.2.0) with AarTransform
 Transforming play-services-auth-base-18.0.10.aar (com.google.android.gms:play-services-auth-base:18.0.10) with ExtractAarTransform
-Transforming play-services-auth-base-18.0.10.aar (com.google.android.gms:play-services-auth-base:18.0.10) with AarTransform
 Transforming play-services-fido-20.0.1.aar (com.google.android.gms:play-services-fido:20.0.1) with ExtractAarTransform
 Transforming play-services-fido-20.0.1.aar (com.google.android.gms:play-services-fido:20.0.1) with AarTransform
+Transforming play-services-auth-base-18.0.10.aar (com.google.android.gms:play-services-auth-base:18.0.10) with AarTransform
+Transforming webkit-1.11.0.aar (androidx.webkit:webkit:1.11.0) with ExtractAarTransform
 Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with ExtractAarTransform
-Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with ExtractAarTransform
+Transforming webkit-1.11.0.aar (androidx.webkit:webkit:1.11.0) with AarTransform
 Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with AarTransform
+Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with ExtractAarTransform
 Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with AarTransform
 Transforming play-services-tasks-18.1.0.aar (com.google.android.gms:play-services-tasks:18.1.0) with ExtractAarTransform
 Transforming play-services-tasks-18.1.0.aar (com.google.android.gms:play-services-tasks:18.1.0) with AarTransform
-Transforming play-services-tasks-18.1.0.aar (com.google.android.gms:play-services-tasks:18.1.0) with ExtractAarTransform
-Transforming play-services-tasks-18.1.0.aar (com.google.android.gms:play-services-tasks:18.1.0) with AarTransform
-Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with ExtractAarTransform
-Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with AarTransform
-Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with ExtractAarTransform
-Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with AarTransform
 Transforming play-services-basement-18.3.0.aar (com.google.android.gms:play-services-basement:18.3.0) with ExtractAarTransform
 Transforming play-services-basement-18.3.0.aar (com.google.android.gms:play-services-basement:18.3.0) with AarTransform
+Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with ExtractAarTransform
+Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with ExtractAarTransform
+Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with AarTransform
+Transforming play-services-base-18.3.0.aar (com.google.android.gms:play-services-base:18.3.0) with AarTransform
+Transforming play-services-tasks-18.1.0.aar (com.google.android.gms:play-services-tasks:18.1.0) with ExtractAarTransform
+Transforming play-services-tasks-18.1.0.aar (com.google.android.gms:play-services-tasks:18.1.0) with AarTransform
+Transforming loader-1.1.0.aar (androidx.loader:loader:1.1.0) with ExtractAarTransform
+Transforming loader-1.1.0.aar (androidx.loader:loader:1.1.0) with AarTransform
+Transforming loader-1.1.0.aar (androidx.loader:loader:1.1.0) with ExtractAarTransform
+Transforming loader-1.1.0.aar (androidx.loader:loader:1.1.0) with AarTransform
+Transforming fragment-1.5.7.aar (androidx.fragment:fragment:1.5.7) with ExtractAarTransform
 Transforming fragment-1.5.7.aar (androidx.fragment:fragment:1.5.7) with ExtractAarTransform
 Transforming fragment-1.5.7.aar (androidx.fragment:fragment:1.5.7) with AarTransform
-Transforming play-services-basement-18.3.0.aar (com.google.android.gms:play-services-basement:18.3.0) with ExtractAarTransform
-Transforming play-services-basement-18.3.0.aar (com.google.android.gms:play-services-basement:18.3.0) with AarTransform
-Transforming play-services-basement-18.3.0.aar (com.google.android.gms:play-services-basement:18.3.0) with ExtractAarTransform
-Transforming play-services-basement-18.3.0.aar (com.google.android.gms:play-services-basement:18.3.0) with AarTransform
-Transforming play-services-basement-18.3.0.aar (com.google.android.gms:play-services-basement:18.3.0) with ExtractAarTransform
-Transforming play-services-basement-18.3.0.aar (com.google.android.gms:play-services-basement:18.3.0) with AarTransform
-Transforming loader-1.1.0.aar (androidx.loader:loader:1.1.0) with ExtractAarTransform
-Transforming loader-1.1.0.aar (androidx.loader:loader:1.1.0) with AarTransform
-Transforming loader-1.1.0.aar (androidx.loader:loader:1.1.0) with ExtractAarTransform
-Transforming loader-1.1.0.aar (androidx.loader:loader:1.1.0) with AarTransform
-Transforming navigation-common-2.7.7.aar (androidx.navigation:navigation-common:2.7.7) with ExtractAarTransform
-Transforming navigation-common-2.7.7.aar (androidx.navigation:navigation-common:2.7.7) with AarTransform
+Transforming fragment-1.5.7.aar (androidx.fragment:fragment:1.5.7) with AarTransform
+Transforming fragment-1.5.7.aar (androidx.fragment:fragment:1.5.7) with ExtractAarTransform
 Transforming navigation-runtime-2.7.7.aar (androidx.navigation:navigation-runtime:2.7.7) with ExtractAarTransform
+Transforming fragment-1.5.7.aar (androidx.fragment:fragment:1.5.7) with AarTransform
 Transforming navigation-runtime-2.7.7.aar (androidx.navigation:navigation-runtime:2.7.7) with AarTransform
-Transforming navigation-common-ktx-2.7.7.aar (androidx.navigation:navigation-common-ktx:2.7.7) with ExtractAarTransform
-Transforming navigation-common-ktx-2.7.7.aar (androidx.navigation:navigation-common-ktx:2.7.7) with AarTransform
 Transforming navigation-runtime-ktx-2.7.7.aar (androidx.navigation:navigation-runtime-ktx:2.7.7) with ExtractAarTransform
 Transforming navigation-runtime-ktx-2.7.7.aar (androidx.navigation:navigation-runtime-ktx:2.7.7) with AarTransform
 Transforming navigation-compose-2.7.7.aar (androidx.navigation:navigation-compose:2.7.7) with ExtractAarTransform
 Transforming navigation-compose-2.7.7.aar (androidx.navigation:navigation-compose:2.7.7) with AarTransform
+Transforming navigation-common-2.7.7.aar (androidx.navigation:navigation-common:2.7.7) with ExtractAarTransform
+Transforming navigation-common-2.7.7.aar (androidx.navigation:navigation-common:2.7.7) with AarTransform
 Transforming material3-release.aar (androidx.compose.material3:material3-android:1.3.0) with ExtractAarTransform
 Transforming material3-release.aar (androidx.compose.material3:material3-android:1.3.0) with AarTransform
 Transforming savedstate-1.2.1.aar (androidx.savedstate:savedstate:1.2.1) with ExtractAarTransform
-Transforming material-release.aar (androidx.compose.material:material-android:1.7.4) with ExtractAarTransform
-Transforming savedstate-ktx-1.2.1.aar (androidx.savedstate:savedstate-ktx:1.2.1) with ExtractAarTransform
-Transforming savedstate-ktx-1.2.1.aar (androidx.savedstate:savedstate-ktx:1.2.1) with AarTransform
-Transforming material-release.aar (androidx.compose.material:material-android:1.7.4) with AarTransform
 Transforming savedstate-1.2.1.aar (androidx.savedstate:savedstate:1.2.1) with AarTransform
 Transforming animation-core-release.aar (androidx.compose.animation:animation-core-android:1.7.4) with ExtractAarTransform
 Transforming animation-core-release.aar (androidx.compose.animation:animation-core-android:1.7.4) with AarTransform
@@ -256,103 +248,107 @@ Transforming animation-release.aar (androidx.compose.animation:animation-android
 Transforming animation-release.aar (androidx.compose.animation:animation-android:1.7.4) with AarTransform
 Transforming foundation-layout-release.aar (androidx.compose.foundation:foundation-layout-android:1.7.4) with ExtractAarTransform
 Transforming foundation-layout-release.aar (androidx.compose.foundation:foundation-layout-android:1.7.4) with AarTransform
+Transforming material-release.aar (androidx.compose.material:material-android:1.7.4) with ExtractAarTransform
+Transforming navigation-common-ktx-2.7.7.aar (androidx.navigation:navigation-common-ktx:2.7.7) with ExtractAarTransform
+Transforming savedstate-ktx-1.2.1.aar (androidx.savedstate:savedstate-ktx:1.2.1) with ExtractAarTransform
+Transforming navigation-common-ktx-2.7.7.aar (androidx.navigation:navigation-common-ktx:2.7.7) with AarTransform
+Transforming savedstate-ktx-1.2.1.aar (androidx.savedstate:savedstate-ktx:1.2.1) with AarTransform
+Transforming ui-tooling-data-release.aar (androidx.compose.ui:ui-tooling-data-android:1.7.4) with ExtractAarTransform
+Transforming material-release.aar (androidx.compose.material:material-android:1.7.4) with AarTransform
+Transforming ui-tooling-data-release.aar (androidx.compose.ui:ui-tooling-data-android:1.7.4) with AarTransform
 Transforming foundation-release.aar (androidx.compose.foundation:foundation-android:1.7.4) with ExtractAarTransform
 Transforming foundation-release.aar (androidx.compose.foundation:foundation-android:1.7.4) with AarTransform
-Transforming ui-tooling-data-release.aar (androidx.compose.ui:ui-tooling-data-android:1.7.4) with ExtractAarTransform
-Transforming ui-tooling-data-release.aar (androidx.compose.ui:ui-tooling-data-android:1.7.4) with AarTransform
-Transforming ui-geometry-release.aar (androidx.compose.ui:ui-geometry-android:1.7.4) with ExtractAarTransform
-Transforming ui-unit-release.aar (androidx.compose.ui:ui-unit-android:1.7.4) with ExtractAarTransform
-Transforming ui-geometry-release.aar (androidx.compose.ui:ui-geometry-android:1.7.4) with AarTransform
-Transforming ui-unit-release.aar (androidx.compose.ui:ui-unit-android:1.7.4) with AarTransform
-Transforming ui-util-release.aar (androidx.compose.ui:ui-util-android:1.7.4) with ExtractAarTransform
-Transforming ui-util-release.aar (androidx.compose.ui:ui-util-android:1.7.4) with AarTransform
 Transforming ui-tooling-preview-release.aar (androidx.compose.ui:ui-tooling-preview-android:1.7.4) with ExtractAarTransform
 Transforming ui-tooling-preview-release.aar (androidx.compose.ui:ui-tooling-preview-android:1.7.4) with AarTransform
+Transforming ui-unit-release.aar (androidx.compose.ui:ui-unit-android:1.7.4) with ExtractAarTransform
+Transforming ui-unit-release.aar (androidx.compose.ui:ui-unit-android:1.7.4) with AarTransform
 Transforming ui-graphics-release.aar (androidx.compose.ui:ui-graphics-android:1.7.4) with ExtractAarTransform
+Transforming ui-graphics-release.aar (androidx.compose.ui:ui-graphics-android:1.7.4) with AarTransform
 Transforming ui-text-release.aar (androidx.compose.ui:ui-text-android:1.7.4) with ExtractAarTransform
+Transforming ui-text-release.aar (androidx.compose.ui:ui-text-android:1.7.4) with AarTransform
+Transforming ui-geometry-release.aar (androidx.compose.ui:ui-geometry-android:1.7.4) with ExtractAarTransform
+Transforming ui-util-release.aar (androidx.compose.ui:ui-util-android:1.7.4) with ExtractAarTransform
+Transforming ui-geometry-release.aar (androidx.compose.ui:ui-geometry-android:1.7.4) with AarTransform
+Transforming ui-util-release.aar (androidx.compose.ui:ui-util-android:1.7.4) with AarTransform
 Transforming emoji2-1.3.0.aar (androidx.emoji2:emoji2:1.3.0) with ExtractAarTransform
 Transforming lifecycle-process-2.8.6.aar (androidx.lifecycle:lifecycle-process:2.8.6) with ExtractAarTransform
-Transforming ui-graphics-release.aar (androidx.compose.ui:ui-graphics-android:1.7.4) with AarTransform
+Transforming emoji2-1.3.0.aar (androidx.emoji2:emoji2:1.3.0) with AarTransform
 Transforming lifecycle-process-2.8.6.aar (androidx.lifecycle:lifecycle-process:2.8.6) with AarTransform
 Transforming lifecycle-runtime-compose-release.aar (androidx.lifecycle:lifecycle-runtime-compose-android:2.8.6) with ExtractAarTransform
 Transforming lifecycle-runtime-compose-release.aar (androidx.lifecycle:lifecycle-runtime-compose-android:2.8.6) with AarTransform
-Transforming ui-text-release.aar (androidx.compose.ui:ui-text-android:1.7.4) with AarTransform
-Transforming emoji2-1.3.0.aar (androidx.emoji2:emoji2:1.3.0) with AarTransform
 Transforming lifecycle-viewmodel-2.8.6.aar (androidx.lifecycle:lifecycle-viewmodel:2.8.6) with ExtractAarTransform
-Transforming lifecycle-viewmodel-release.aar (androidx.lifecycle:lifecycle-viewmodel-android:2.8.6) with ExtractAarTransform
 Transforming lifecycle-viewmodel-2.8.6.aar (androidx.lifecycle:lifecycle-viewmodel:2.8.6) with AarTransform
+Transforming lifecycle-viewmodel-release.aar (androidx.lifecycle:lifecycle-viewmodel-android:2.8.6) with ExtractAarTransform
 Transforming lifecycle-viewmodel-release.aar (androidx.lifecycle:lifecycle-viewmodel-android:2.8.6) with AarTransform
-Transforming lifecycle-runtime-release.aar (androidx.lifecycle:lifecycle-runtime-android:2.8.6) with ExtractAarTransform
-Transforming lifecycle-runtime-release.aar (androidx.lifecycle:lifecycle-runtime-android:2.8.6) with AarTransform
 Transforming lifecycle-viewmodel-savedstate-2.8.6.aar (androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.6) with ExtractAarTransform
 Transforming lifecycle-viewmodel-savedstate-2.8.6.aar (androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.6) with AarTransform
+Transforming lifecycle-runtime-release.aar (androidx.lifecycle:lifecycle-runtime-android:2.8.6) with ExtractAarTransform
+Transforming lifecycle-runtime-release.aar (androidx.lifecycle:lifecycle-runtime-android:2.8.6) with AarTransform
 Transforming lifecycle-livedata-core-2.8.6.aar (androidx.lifecycle:lifecycle-livedata-core:2.8.6) with ExtractAarTransform
 Transforming lifecycle-livedata-core-2.8.6.aar (androidx.lifecycle:lifecycle-livedata-core:2.8.6) with AarTransform
+Transforming lifecycle-viewmodel-ktx-2.8.6.aar (androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6) with ExtractAarTransform
 Transforming lifecycle-livedata-core-2.8.6.aar (androidx.lifecycle:lifecycle-livedata-core:2.8.6) with ExtractAarTransform
+Transforming lifecycle-viewmodel-ktx-2.8.6.aar (androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6) with AarTransform
 Transforming lifecycle-livedata-core-2.8.6.aar (androidx.lifecycle:lifecycle-livedata-core:2.8.6) with AarTransform
 Transforming lifecycle-runtime-ktx-release.aar (androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.6) with ExtractAarTransform
 Transforming lifecycle-runtime-ktx-release.aar (androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.6) with AarTransform
 Transforming lifecycle-viewmodel-compose-release.aar (androidx.lifecycle:lifecycle-viewmodel-compose-android:2.8.6) with ExtractAarTransform
 Transforming lifecycle-viewmodel-compose-release.aar (androidx.lifecycle:lifecycle-viewmodel-compose-android:2.8.6) with AarTransform
-Transforming material-icons-extended-release.aar (androidx.compose.material:material-icons-extended-android:1.7.4) with ExtractAarTransform
-Transforming material-icons-extended-release.aar (androidx.compose.material:material-icons-extended-android:1.7.4) with AarTransform
-Transforming lifecycle-viewmodel-ktx-2.8.6.aar (androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6) with ExtractAarTransform
-Transforming lifecycle-viewmodel-ktx-2.8.6.aar (androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6) with AarTransform
-Transforming ui-release.aar (androidx.compose.ui:ui-android:1.7.4) with ExtractAarTransform
-Transforming ui-release.aar (androidx.compose.ui:ui-android:1.7.4) with AarTransform
 Transforming ui-tooling-release.aar (androidx.compose.ui:ui-tooling-android:1.7.4) with ExtractAarTransform
 Transforming ui-tooling-release.aar (androidx.compose.ui:ui-tooling-android:1.7.4) with AarTransform
-Transforming material-icons-core-release.aar (androidx.compose.material:material-icons-core-android:1.7.4) with ExtractAarTransform
-Transforming material-icons-core-release.aar (androidx.compose.material:material-icons-core-android:1.7.4) with AarTransform
+Transforming activity-compose-1.9.3.aar (androidx.activity:activity-compose:1.9.3) with ExtractAarTransform
+Transforming activity-compose-1.9.3.aar (androidx.activity:activity-compose:1.9.3) with AarTransform
+Transforming ui-release.aar (androidx.compose.ui:ui-android:1.7.4) with ExtractAarTransform
 Transforming activity-ktx-1.9.3.aar (androidx.activity:activity-ktx:1.9.3) with ExtractAarTransform
+Transforming ui-release.aar (androidx.compose.ui:ui-android:1.7.4) with AarTransform
 Transforming activity-ktx-1.9.3.aar (androidx.activity:activity-ktx:1.9.3) with AarTransform
 Transforming activity-1.9.3.aar (androidx.activity:activity:1.9.3) with ExtractAarTransform
 Transforming activity-1.9.3.aar (androidx.activity:activity:1.9.3) with AarTransform
-Transforming viewpager-1.0.0.aar (androidx.viewpager:viewpager:1.0.0) with ExtractAarTransform
-Transforming viewpager-1.0.0.aar (androidx.viewpager:viewpager:1.0.0) with AarTransform
-Transforming activity-compose-1.9.3.aar (androidx.activity:activity-compose:1.9.3) with ExtractAarTransform
-Transforming activity-compose-1.9.3.aar (androidx.activity:activity-compose:1.9.3) with AarTransform
+Transforming material-icons-core-release.aar (androidx.compose.material:material-icons-core-android:1.7.4) with ExtractAarTransform
+Transforming material-icons-core-release.aar (androidx.compose.material:material-icons-core-android:1.7.4) with AarTransform
 Transforming autofill-1.0.0.aar (androidx.autofill:autofill:1.0.0) with ExtractAarTransform
+Transforming viewpager-1.0.0.aar (androidx.viewpager:viewpager:1.0.0) with ExtractAarTransform
 Transforming autofill-1.0.0.aar (androidx.autofill:autofill:1.0.0) with AarTransform
-Transforming graphics-path-1.0.1.aar (androidx.graphics:graphics-path:1.0.1) with ExtractAarTransform
-Transforming graphics-path-1.0.1.aar (androidx.graphics:graphics-path:1.0.1) with AarTransform
-Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with ExtractAarTransform
-Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with AarTransform
-Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with ExtractAarTransform
-Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with ExtractAarTransform
-Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with AarTransform
-Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with AarTransform
-Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with ExtractAarTransform
-Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with AarTransform
+Transforming material-icons-extended-release.aar (androidx.compose.material:material-icons-extended-android:1.7.4) with ExtractAarTransform
+Transforming viewpager-1.0.0.aar (androidx.viewpager:viewpager:1.0.0) with AarTransform
+Transforming material-icons-extended-release.aar (androidx.compose.material:material-icons-extended-android:1.7.4) with AarTransform
 Transforming customview-1.0.0.aar (androidx.customview:customview:1.0.0) with ExtractAarTransform
+Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with ExtractAarTransform
+Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with ExtractAarTransform
 Transforming customview-1.0.0.aar (androidx.customview:customview:1.0.0) with AarTransform
+Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with AarTransform
+Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with ExtractAarTransform
+Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with AarTransform
 Transforming customview-poolingcontainer-1.0.0.aar (androidx.customview:customview-poolingcontainer:1.0.0) with ExtractAarTransform
-Transforming customview-poolingcontainer-1.0.0.aar (androidx.customview:customview-poolingcontainer:1.0.0) with AarTransform
 Transforming core-ktx-1.13.1.aar (androidx.core:core-ktx:1.13.1) with ExtractAarTransform
-Transforming datastore-core-release.aar (androidx.datastore:datastore-core-android:1.1.1) with ExtractAarTransform
+Transforming customview-poolingcontainer-1.0.0.aar (androidx.customview:customview-poolingcontainer:1.0.0) with AarTransform
 Transforming core-ktx-1.13.1.aar (androidx.core:core-ktx:1.13.1) with AarTransform
+Transforming core-1.13.1.aar (androidx.core:core:1.13.1) with AarTransform
+Transforming datastore-core-release.aar (androidx.datastore:datastore-core-android:1.1.1) with ExtractAarTransform
 Transforming datastore-core-release.aar (androidx.datastore:datastore-core-android:1.1.1) with AarTransform
 Transforming datastore-release.aar (androidx.datastore:datastore-android:1.1.1) with ExtractAarTransform
+Transforming graphics-path-1.0.1.aar (androidx.graphics:graphics-path:1.0.1) with ExtractAarTransform
 Transforming datastore-preferences-release.aar (androidx.datastore:datastore-preferences-android:1.1.1) with ExtractAarTransform
 Transforming datastore-release.aar (androidx.datastore:datastore-android:1.1.1) with AarTransform
+Transforming graphics-path-1.0.1.aar (androidx.graphics:graphics-path:1.0.1) with AarTransform
 Transforming datastore-preferences-release.aar (androidx.datastore:datastore-preferences-android:1.1.1) with AarTransform
 Transforming runtime-saveable-release.aar (androidx.compose.runtime:runtime-saveable-android:1.7.4) with ExtractAarTransform
 Transforming runtime-saveable-release.aar (androidx.compose.runtime:runtime-saveable-android:1.7.4) with AarTransform
 Transforming runtime-release.aar (androidx.compose.runtime:runtime-android:1.7.4) with ExtractAarTransform
 Transforming runtime-release.aar (androidx.compose.runtime:runtime-android:1.7.4) with AarTransform
-Transforming versionedparcelable-1.1.1.aar (androidx.versionedparcelable:versionedparcelable:1.1.1) with ExtractAarTransform
-Transforming versionedparcelable-1.1.1.aar (androidx.versionedparcelable:versionedparcelable:1.1.1) with AarTransform
 Transforming annotation-experimental-1.4.1.aar (androidx.annotation:annotation-experimental:1.4.1) with ExtractAarTransform
 Transforming annotation-experimental-1.4.1.aar (androidx.annotation:annotation-experimental:1.4.1) with AarTransform
-Transforming interpolator-1.0.0.aar (androidx.interpolator:interpolator:1.0.0) with ExtractAarTransform
+Transforming versionedparcelable-1.1.1.aar (androidx.versionedparcelable:versionedparcelable:1.1.1) with ExtractAarTransform
+Transforming versionedparcelable-1.1.1.aar (androidx.versionedparcelable:versionedparcelable:1.1.1) with AarTransform
 Transforming documentfile-1.0.1.aar (androidx.documentfile:documentfile:1.0.1) with ExtractAarTransform
-Transforming interpolator-1.0.0.aar (androidx.interpolator:interpolator:1.0.0) with AarTransform
 Transforming documentfile-1.0.1.aar (androidx.documentfile:documentfile:1.0.1) with AarTransform
 Transforming profileinstaller-1.3.1.aar (androidx.profileinstaller:profileinstaller:1.3.1) with ExtractAarTransform
 Transforming profileinstaller-1.3.1.aar (androidx.profileinstaller:profileinstaller:1.3.1) with AarTransform
+Transforming interpolator-1.0.0.aar (androidx.interpolator:interpolator:1.0.0) with ExtractAarTransform
+Transforming interpolator-1.0.0.aar (androidx.interpolator:interpolator:1.0.0) with AarTransform
 Transforming startup-runtime-1.1.1.aar (androidx.startup:startup-runtime:1.1.1) with ExtractAarTransform
-Transforming tracing-1.0.0.aar (androidx.tracing:tracing:1.0.0) with ExtractAarTransform
 Transforming startup-runtime-1.1.1.aar (androidx.startup:startup-runtime:1.1.1) with AarTransform
+Transforming tracing-1.0.0.aar (androidx.tracing:tracing:1.0.0) with ExtractAarTransform
 Transforming tracing-1.0.0.aar (androidx.tracing:tracing:1.0.0) with AarTransform
 Transforming core-runtime-2.2.0.aar (androidx.arch.core:core-runtime:2.2.0) with ExtractAarTransform
 Transforming core-runtime-2.2.0.aar (androidx.arch.core:core-runtime:2.2.0) with AarTransform
@@ -360,15 +356,15 @@ Caching disabled for task ':app:checkDebugAarMetadata' because:
   Build cache is disabled
   Caching has been disabled for the task
 Skipping task ':app:checkDebugAarMetadata' as it is up-to-date.
-Resolve mutations for :app:generateDebugResValues (Thread[included builds,5,main]) started.
-:app:generateDebugResValues (Thread[included builds,5,main]) started.
+Resolve mutations for :app:generateDebugResValues (Thread[Execution worker,5,main]) started.
+:app:generateDebugResValues (Thread[Execution worker,5,main]) started.
 
 > Task :app:generateDebugResValues UP-TO-DATE
 Caching disabled for task ':app:generateDebugResValues' because:
   Build cache is disabled
 Skipping task ':app:generateDebugResValues' as it is up-to-date.
-Resolve mutations for :app:mapDebugSourceSetPaths (Thread[included builds,5,main]) started.
-:app:mapDebugSourceSetPaths (Thread[included builds,5,main]) started.
+Resolve mutations for :app:mapDebugSourceSetPaths (Thread[Execution worker,5,main]) started.
+:app:mapDebugSourceSetPaths (Thread[Execution worker,5,main]) started.
 
 > Task :app:mapDebugSourceSetPaths UP-TO-DATE
 Transforming webkit-1.11.0.aar (androidx.webkit:webkit:1.11.0) with ExtractAarTransform
@@ -519,28 +515,28 @@ Caching disabled for task ':app:mapDebugSourceSetPaths' because:
   Build cache is disabled
   Caching has been disabled for the task
 Skipping task ':app:mapDebugSourceSetPaths' as it is up-to-date.
-Resolve mutations for :app:generateDebugResources (Thread[included builds,5,main]) started.
-:app:generateDebugResources (Thread[included builds,5,main]) started.
+Resolve mutations for :app:generateDebugResources (Thread[Execution worker Thread 2,5,main]) started.
+:app:generateDebugResources (Thread[Execution worker Thread 2,5,main]) started.
 
 > Task :app:generateDebugResources UP-TO-DATE
 Caching disabled for task ':app:generateDebugResources' because:
   Build cache is disabled
 Skipping task ':app:generateDebugResources' as it is up-to-date.
-Resolve mutations for :app:mergeDebugResources (Thread[included builds,5,main]) started.
-:app:mergeDebugResources (Thread[included builds,5,main]) started.
+Resolve mutations for :app:mergeDebugResources (Thread[Execution worker Thread 2,5,main]) started.
+:app:mergeDebugResources (Thread[Execution worker Thread 2,5,main]) started.
 
 > Task :app:mergeDebugResources UP-TO-DATE
 Caching disabled for task ':app:mergeDebugResources' because:
   Build cache is disabled
 Skipping task ':app:mergeDebugResources' as it is up-to-date.
-Resolve mutations for :app:packageDebugResources (Thread[included builds,5,main]) started.
-:app:packageDebugResources (Thread[included builds,5,main]) started.
+Resolve mutations for :app:packageDebugResources (Thread[Execution worker,5,main]) started.
+:app:packageDebugResources (Thread[Execution worker,5,main]) started.
 
 > Task :app:packageDebugResources UP-TO-DATE
 Caching disabled for task ':app:packageDebugResources' because:
   Build cache is disabled
 Skipping task ':app:packageDebugResources' as it is up-to-date.
-Resolve mutations for :app:parseDebugLocalResources (Thread[included builds,5,main]) started.
+Resolve mutations for :app:parseDebugLocalResources (Thread[Execution worker Thread 2,5,main]) started.
 :app:parseDebugLocalResources (Thread[included builds,5,main]) started.
 
 > Task :app:parseDebugLocalResources UP-TO-DATE
@@ -549,23 +545,23 @@ Transforming android.jar with PlatformAttrTransform
 Caching disabled for task ':app:parseDebugLocalResources' because:
   Build cache is disabled
 Skipping task ':app:parseDebugLocalResources' as it is up-to-date.
-Resolve mutations for :app:createDebugCompatibleScreenManifests (Thread[included builds,5,main]) started.
-:app:createDebugCompatibleScreenManifests (Thread[included builds,5,main]) started.
+Resolve mutations for :app:createDebugCompatibleScreenManifests (Thread[Execution worker Thread 2,5,main]) started.
+:app:createDebugCompatibleScreenManifests (Thread[Execution worker Thread 2,5,main]) started.
 
 > Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
 Caching disabled for task ':app:createDebugCompatibleScreenManifests' because:
   Build cache is disabled
   Caching has been disabled for the task
 Skipping task ':app:createDebugCompatibleScreenManifests' as it is up-to-date.
-Resolve mutations for :app:extractDeepLinksDebug (Thread[included builds,5,main]) started.
-:app:extractDeepLinksDebug (Thread[included builds,5,main]) started.
+Resolve mutations for :app:extractDeepLinksDebug (Thread[Execution worker Thread 2,5,main]) started.
+:app:extractDeepLinksDebug (Thread[Execution worker Thread 2,5,main]) started.
 
 > Task :app:extractDeepLinksDebug UP-TO-DATE
 Caching disabled for task ':app:extractDeepLinksDebug' because:
   Build cache is disabled
 Skipping task ':app:extractDeepLinksDebug' as it is up-to-date.
-Resolve mutations for :app:processDebugMainManifest (Thread[included builds,5,main]) started.
-:app:processDebugMainManifest (Thread[included builds,5,main]) started.
+Resolve mutations for :app:processDebugMainManifest (Thread[Execution worker Thread 2,5,main]) started.
+:app:processDebugMainManifest (Thread[Execution worker Thread 2,5,main]) started.
 
 > Task :app:processDebugMainManifest UP-TO-DATE
 Transforming webkit-1.11.0.aar (androidx.webkit:webkit:1.11.0) with ExtractAarTransform
@@ -859,23 +855,23 @@ Transforming core-runtime-2.2.0.aar (androidx.arch.core:core-runtime:2.2.0) with
 Caching disabled for task ':app:processDebugMainManifest' because:
   Build cache is disabled
 Skipping task ':app:processDebugMainManifest' as it is up-to-date.
-Resolve mutations for :app:processDebugManifest (Thread[included builds,5,main]) started.
-:app:processDebugManifest (Thread[included builds,5,main]) started.
+Resolve mutations for :app:processDebugManifest (Thread[Execution worker Thread 3,5,main]) started.
+:app:processDebugManifest (Thread[Execution worker Thread 3,5,main]) started.
 
 > Task :app:processDebugManifest UP-TO-DATE
 Caching disabled for task ':app:processDebugManifest' because:
   Build cache is disabled
 Skipping task ':app:processDebugManifest' as it is up-to-date.
-Resolve mutations for :app:processDebugManifestForPackage (Thread[included builds,5,main]) started.
-:app:processDebugManifestForPackage (Thread[included builds,5,main]) started.
+Resolve mutations for :app:processDebugManifestForPackage (Thread[Execution worker Thread 3,5,main]) started.
+:app:processDebugManifestForPackage (Thread[Execution worker Thread 3,5,main]) started.
 
 > Task :app:processDebugManifestForPackage UP-TO-DATE
 Custom actions are attached to task ':app:processDebugManifestForPackage'.
 Caching disabled for task ':app:processDebugManifestForPackage' because:
   Build cache is disabled
 Skipping task ':app:processDebugManifestForPackage' as it is up-to-date.
-Resolve mutations for :app:processDebugResources (Thread[included builds,5,main]) started.
-:app:processDebugResources (Thread[included builds,5,main]) started.
+Resolve mutations for :app:processDebugResources (Thread[Execution worker Thread 3,5,main]) started.
+:app:processDebugResources (Thread[Execution worker Thread 3,5,main]) started.
 
 > Task :app:processDebugResources UP-TO-DATE
 Transforming aapt2-8.5.0-11315950-linux.jar (com.android.tools.build:aapt2:8.5.0-11315950) with Aapt2Extractor
@@ -1170,7 +1166,7 @@ Transforming core-runtime-2.2.0.aar (androidx.arch.core:core-runtime:2.2.0) with
 Caching disabled for task ':app:processDebugResources' because:
   Build cache is disabled
 Skipping task ':app:processDebugResources' as it is up-to-date.
-Resolve mutations for :app:compileDebugKotlin (Thread[Execution worker Thread 2,5,main]) started.
+Resolve mutations for :app:compileDebugKotlin (Thread[Execution worker Thread 3,5,main]) started.
 :app:compileDebugKotlin (Thread[Execution worker Thread 2,5,main]) started.
 
 > Task :app:compileDebugKotlin UP-TO-DATE
@@ -1227,6 +1223,7 @@ Transforming lifecycle-viewmodel-savedstate-2.8.6.aar (androidx.lifecycle:lifecy
 Transforming core-ktx-1.13.1.aar (androidx.core:core-ktx:1.13.1) with AarToClassTransform
 Transforming lifecycle-common-jvm-2.8.6.jar (androidx.lifecycle:lifecycle-common-jvm:2.8.6) with IdentityTransform
 Transforming datastore-core-release.aar (androidx.datastore:datastore-core-android:1.1.1) with AarToClassTransform
+Transforming datastore-core-okio-jvm-1.1.1.jar (androidx.datastore:datastore-core-okio-jvm:1.1.1) with IdentityTransform
 Transforming datastore-release.aar (androidx.datastore:datastore-android:1.1.1) with AarToClassTransform
 Transforming datastore-preferences-release.aar (androidx.datastore:datastore-preferences-android:1.1.1) with AarToClassTransform
 Transforming runtime-saveable-release.aar (androidx.compose.runtime:runtime-saveable-android:1.7.4) with AarToClassTransform
@@ -1234,48 +1231,47 @@ Transforming runtime-release.aar (androidx.compose.runtime:runtime-android:1.7.4
 Transforming documentfile-1.0.1.aar (androidx.documentfile:documentfile:1.0.1) with AarToClassTransform
 Transforming versionedparcelable-1.1.1.aar (androidx.versionedparcelable:versionedparcelable:1.1.1) with AarToClassTransform
 Transforming savedstate-ktx-1.2.1.aar (androidx.savedstate:savedstate-ktx:1.2.1) with AarToClassTransform
+Transforming kotlinx-coroutines-core-jvm-1.8.1.jar (org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1) with IdentityTransform
 Transforming savedstate-1.2.1.aar (androidx.savedstate:savedstate:1.2.1) with AarToClassTransform
 Transforming annotation-experimental-1.4.1.aar (androidx.annotation:annotation-experimental:1.4.1) with AarToClassTransform
 Transforming listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar (com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava) with IdentityTransform
 Transforming gson-2.10.1.jar (com.google.code.gson:gson:2.10.1) with IdentityTransform
+Transforming kotlinx-coroutines-android-1.8.1.jar (org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1) with IdentityTransform
 Transforming httpclient-4.5.14.jar (org.apache.httpcomponents:httpclient:4.5.14) with IdentityTransform
 Transforming httpcore-4.4.16.jar (org.apache.httpcomponents:httpcore:4.4.16) with IdentityTransform
 Transforming commons-logging-1.2.jar (commons-logging:commons-logging:1.2) with IdentityTransform
+Transforming datastore-preferences-core-jvm-1.1.1.jar (androidx.datastore:datastore-preferences-core-jvm:1.1.1) with IdentityTransform
 Transforming jsr305-3.0.2.jar (com.google.code.findbugs:jsr305:3.0.2) with IdentityTransform
 Transforming j2objc-annotations-2.8.jar (com.google.j2objc:j2objc-annotations:2.8) with IdentityTransform
-Transforming datastore-core-okio-jvm-1.1.1.jar (androidx.datastore:datastore-core-okio-jvm:1.1.1) with IdentityTransform
-Transforming kotlinx-coroutines-core-jvm-1.8.1.jar (org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1) with IdentityTransform
-Transforming datastore-preferences-core-jvm-1.1.1.jar (androidx.datastore:datastore-preferences-core-jvm:1.1.1) with IdentityTransform
-Transforming retrofit-2.11.0.jar (com.squareup.retrofit2:retrofit:2.11.0) with IdentityTransform
-Transforming logging-interceptor-4.12.0.jar (com.squareup.okhttp3:logging-interceptor:4.12.0) with IdentityTransform
 Transforming converter-gson-2.11.0.jar (com.squareup.retrofit2:converter-gson:2.11.0) with IdentityTransform
-Transforming kotlinx-coroutines-android-1.8.1.jar (org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1) with IdentityTransform
+Transforming logging-interceptor-4.12.0.jar (com.squareup.okhttp3:logging-interceptor:4.12.0) with IdentityTransform
+Transforming retrofit-2.11.0.jar (com.squareup.retrofit2:retrofit:2.11.0) with IdentityTransform
 Transforming okhttp-4.12.0.jar (com.squareup.okhttp3:okhttp:4.12.0) with IdentityTransform
 Transforming okio-jvm-3.6.0.jar (com.squareup.okio:okio-jvm:3.6.0) with IdentityTransform
 Transforming kotlin-stdlib-jdk8-1.9.10.jar (org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.10) with IdentityTransform
 Transforming kotlinx-serialization-core-jvm-1.7.1.jar (org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.1) with IdentityTransform
-Transforming collection-jvm-1.4.4.jar (androidx.collection:collection-jvm:1.4.4) with IdentityTransform
 Transforming kotlinx-serialization-json-jvm-1.7.1.jar (org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.7.1) with IdentityTransform
+Transforming collection-jvm-1.4.4.jar (androidx.collection:collection-jvm:1.4.4) with IdentityTransform
 Transforming core-common-2.2.0.jar (androidx.arch.core:core-common:2.2.0) with IdentityTransform
 Transforming annotation-jvm-1.8.1.jar (androidx.annotation:annotation-jvm:1.8.1) with IdentityTransform
 Transforming kotlin-stdlib-jdk7-1.9.10.jar (org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.10) with IdentityTransform
-Transforming kotlin-stdlib-2.0.0.jar (org.jetbrains.kotlin:kotlin-stdlib:2.0.0) with IdentityTransform
 Transforming google-api-client-android-2.6.0.jar (com.google.api-client:google-api-client-android:2.6.0) with IdentityTransform
+Transforming kotlin-stdlib-2.0.0.jar (org.jetbrains.kotlin:kotlin-stdlib:2.0.0) with IdentityTransform
 Transforming google-api-services-drive-v3-rev20240521-2.0.0.jar (com.google.apis:google-api-services-drive:v3-rev20240521-2.0.0) with IdentityTransform
-Transforming google-api-client-2.5.0.jar (com.google.api-client:google-api-client:2.5.0) with IdentityTransform
-Transforming google-auth-library-oauth2-http-1.23.0.jar (com.google.auth:google-auth-library-oauth2-http:1.23.0) with IdentityTransform
 Transforming annotations-23.0.0.jar (org.jetbrains:annotations:23.0.0) with IdentityTransform
-Transforming google-oauth-client-1.35.0.jar (com.google.oauth-client:google-oauth-client:1.35.0) with IdentityTransform
 Transforming google-http-client-gson-1.44.1.jar (com.google.http-client:google-http-client-gson:1.44.1) with IdentityTransform
-Transforming google-http-client-apache-v2-1.44.1.jar (com.google.http-client:google-http-client-apache-v2:1.44.1) with IdentityTransform
+Transforming google-api-client-2.5.0.jar (com.google.api-client:google-api-client:2.5.0) with IdentityTransform
 Transforming google-http-client-1.44.2.jar (com.google.http-client:google-http-client:1.44.2) with IdentityTransform
+Transforming google-http-client-apache-v2-1.44.1.jar (com.google.http-client:google-http-client-apache-v2:1.44.1) with IdentityTransform
 Transforming opencensus-contrib-http-util-0.31.1.jar (io.opencensus:opencensus-contrib-http-util:0.31.1) with IdentityTransform
-Transforming guava-33.2.0-android.jar (com.google.guava:guava:33.2.0-jre) with IdentityTransform
+Transforming google-oauth-client-1.35.0.jar (com.google.oauth-client:google-oauth-client:1.35.0) with IdentityTransform
 Transforming commons-codec-1.17.0.jar (commons-codec:commons-codec:1.17.0) with IdentityTransform
+Transforming google-auth-library-oauth2-http-1.23.0.jar (com.google.auth:google-auth-library-oauth2-http:1.23.0) with IdentityTransform
+Transforming checker-qual-3.42.0.jar (org.checkerframework:checker-qual:3.42.0) with IdentityTransform
+Transforming guava-33.2.0-android.jar (com.google.guava:guava:33.2.0-jre) with IdentityTransform
+Transforming opencensus-api-0.31.1.jar (io.opencensus:opencensus-api:0.31.1) with IdentityTransform
 Transforming error_prone_annotations-2.26.1.jar (com.google.errorprone:error_prone_annotations:2.26.1) with IdentityTransform
 Transforming failureaccess-1.0.2.jar (com.google.guava:failureaccess:1.0.2) with IdentityTransform
-Transforming checker-qual-3.42.0.jar (org.checkerframework:checker-qual:3.42.0) with IdentityTransform
-Transforming opencensus-api-0.31.1.jar (io.opencensus:opencensus-api:0.31.1) with IdentityTransform
 Transforming grpc-context-1.60.1.jar (io.grpc:grpc-context:1.60.1) with IdentityTransform
 Transforming google-auth-library-credentials-1.23.0.jar (com.google.auth:google-auth-library-credentials:1.23.0) with IdentityTransform
 Transforming auto-value-annotations-1.10.4.jar (com.google.auto.value:auto-value-annotations:1.10.4) with IdentityTransform
@@ -1387,8 +1383,8 @@ Transforming core-lambda-stubs.jar with BuildToolsApiClasspathEntrySnapshotTrans
 Caching disabled for task ':app:compileDebugKotlin' because:
   Build cache is disabled
 Skipping task ':app:compileDebugKotlin' as it is up-to-date.
-Resolve mutations for :app:javaPreCompileDebug (Thread[Execution worker Thread 2,5,main]) started.
-:app:javaPreCompileDebug (Thread[Execution worker Thread 2,5,main]) started.
+Resolve mutations for :app:javaPreCompileDebug (Thread[Execution worker Thread 3,5,main]) started.
+:app:javaPreCompileDebug (Thread[Execution worker Thread 3,5,main]) started.
 
 > Task :app:javaPreCompileDebug UP-TO-DATE
 Caching disabled for task ':app:javaPreCompileDebug' because:
@@ -1399,19 +1395,25 @@ Resolve mutations for :app:compileDebugJavaWithJavac (Thread[Execution worker Th
 
 > Task :app:compileDebugJavaWithJavac NO-SOURCE
 Skipping task ':app:compileDebugJavaWithJavac' as it has no source files and no previous output files.
-Resolve mutations for :app:bundleDebugClassesToRuntimeJar (Thread[Execution worker Thread 2,5,main]) started.
-:app:bundleDebugClassesToRuntimeJar (Thread[Execution worker Thread 2,5,main]) started.
-Resolve mutations for :app:bundleDebugClassesToCompileJar (Thread[included builds,5,main]) started.
-:app:bundleDebugClassesToCompileJar (Thread[included builds,5,main]) started.
+Resolve mutations for :app:bundleDebugClassesToRuntimeJar (Thread[Execution worker Thread 3,5,main]) started.
+:app:bundleDebugClassesToRuntimeJar (Thread[Execution worker,5,main]) started.
+Resolve mutations for :app:bundleDebugClassesToCompileJar (Thread[Execution worker Thread 2,5,main]) started.
+:app:bundleDebugClassesToCompileJar (Thread[Execution worker Thread 2,5,main]) started.
 Resolve mutations for :app:preDebugUnitTestBuild (Thread[Execution worker Thread 3,5,main]) started.
-:app:preDebugUnitTestBuild (Thread[Execution worker Thread 3,5,main]) started.
+:app:preDebugUnitTestBuild (Thread[included builds,5,main]) started.
 
 > Task :app:preDebugUnitTestBuild UP-TO-DATE
 Skipping task ':app:preDebugUnitTestBuild' as it has no actions.
-Resolve mutations for :app:javaPreCompileDebugUnitTest (Thread[Execution worker Thread 3,5,main]) started.
-:app:javaPreCompileDebugUnitTest (Thread[Execution worker Thread 3,5,main]) started.
-Resolve mutations for :app:processDebugJavaRes (Thread[Execution worker,5,main]) started.
-:app:processDebugJavaRes (Thread[Execution worker,5,main]) started.
+Resolve mutations for :app:javaPreCompileDebugUnitTest (Thread[included builds,5,main]) started.
+:app:javaPreCompileDebugUnitTest (Thread[included builds,5,main]) started.
+Resolve mutations for :app:processDebugJavaRes (Thread[Execution worker Thread 3,5,main]) started.
+:app:processDebugJavaRes (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:javaPreCompileDebugUnitTest
+Caching disabled for task ':app:javaPreCompileDebugUnitTest' because:
+  Build cache is disabled
+Task ':app:javaPreCompileDebugUnitTest' is not up-to-date because:
+  No history is available.
 
 > Task :app:processDebugJavaRes UP-TO-DATE
 file or directory '/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/src/main/resources', not found
@@ -1422,12 +1424,6 @@ Caching disabled for task ':app:processDebugJavaRes' because:
   Build cache is disabled
   Caching has been disabled for the task
 Skipping task ':app:processDebugJavaRes' as it is up-to-date.
-
-> Task :app:javaPreCompileDebugUnitTest
-Caching disabled for task ':app:javaPreCompileDebugUnitTest' because:
-  Build cache is disabled
-Task ':app:javaPreCompileDebugUnitTest' is not up-to-date because:
-  No history is available.
 work action resolve out (project :app) (Thread[Execution worker Thread 3,5,main]) started.
 
 > Task :app:bundleDebugClassesToCompileJar
@@ -1437,9 +1433,9 @@ Caching disabled for task ':app:bundleDebugClassesToCompileJar' because:
 Task ':app:bundleDebugClassesToCompileJar' is not up-to-date because:
   No history is available.
 file or directory '/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes', not found
-work action resolve classes.jar (project :app) (Thread[Execution worker,5,main]) started.
-Resolve mutations for :app:compileDebugUnitTestKotlin (Thread[Execution worker Thread 3,5,main]) started.
-:app:compileDebugUnitTestKotlin (Thread[Execution worker,5,main]) started.
+work action resolve classes.jar (project :app) (Thread[Execution worker Thread 3,5,main]) started.
+Resolve mutations for :app:compileDebugUnitTestKotlin (Thread[included builds,5,main]) started.
+:app:compileDebugUnitTestKotlin (Thread[Execution worker Thread 3,5,main]) started.
 
 > Task :app:bundleDebugClassesToRuntimeJar
 Caching disabled for task ':app:bundleDebugClassesToRuntimeJar' because:
@@ -1447,21 +1443,21 @@ Caching disabled for task ':app:bundleDebugClassesToRuntimeJar' because:
   Caching has been disabled for the task
 Task ':app:bundleDebugClassesToRuntimeJar' is not up-to-date because:
   No history is available.
-work action resolve classes.jar (project :app) (Thread[Execution worker Thread 2,5,main]) started.
+work action resolve classes.jar (project :app) (Thread[Execution worker,5,main]) started.
 
 > Task :app:compileDebugUnitTestKotlin
 Resource missing. [HTTP GET: https://dl.google.com/dl/android/maven2/junit/junit/4.13.2/junit-4.13.2.pom]
-Downloading https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom to /home/runner/.gradle/.tmp/gradle_download591621188727296842bin
+Downloading https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom to /home/runner/.gradle/.tmp/gradle_download16273360166014760954bin
 Resource missing. [HTTP GET: https://dl.google.com/dl/android/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.pom]
-Downloading https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.pom to /home/runner/.gradle/.tmp/gradle_download15699441988608407512bin
+Downloading https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.pom to /home/runner/.gradle/.tmp/gradle_download2313787078987751587bin
 Resource missing. [HTTP GET: https://dl.google.com/dl/android/maven2/org/hamcrest/hamcrest-parent/1.3/hamcrest-parent-1.3.pom]
-Downloading https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-parent/1.3/hamcrest-parent-1.3.pom to /home/runner/.gradle/.tmp/gradle_download9895787415248553677bin
-Downloading https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar to /home/runner/.gradle/.tmp/gradle_download10123531398730822746bin
+Downloading https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-parent/1.3/hamcrest-parent-1.3.pom to /home/runner/.gradle/.tmp/gradle_download10381853614302917766bin
+Downloading https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar to /home/runner/.gradle/.tmp/gradle_download10380604878887246568bin
+Downloading https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar to /home/runner/.gradle/.tmp/gradle_download2763068688878549721bin
 Transforming hamcrest-core-1.3.jar (org.hamcrest:hamcrest-core:1.3) with IdentityTransform
 Caching disabled for IdentityTransform: /home/runner/.gradle/caches/modules-2/files-2.1/org.hamcrest/hamcrest-core/1.3/42a25dc3219429f0e5d060061f71acb49bf010a0/hamcrest-core-1.3.jar because:
   Build cache is disabled
   Caching not enabled.
-Downloading https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar to /home/runner/.gradle/.tmp/gradle_download9736211414448572987bin
 Transforming junit-4.13.2.jar (junit:junit:4.13.2) with IdentityTransform
 Caching disabled for IdentityTransform: /home/runner/.gradle/caches/modules-2/files-2.1/junit/junit/4.13.2/8ac9e16d933b6fb43bc7f576336b8f4d7eb5ba12/junit-4.13.2.jar because:
   Build cache is disabled
@@ -1640,8 +1636,8 @@ Resolve mutations for :app:compileDebugUnitTestJavaWithJavac (Thread[Execution w
 
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 Skipping task ':app:compileDebugUnitTestJavaWithJavac' as it has no source files and no previous output files.
-Resolve mutations for :app:processDebugUnitTestJavaRes (Thread[Execution worker,5,main]) started.
-:app:processDebugUnitTestJavaRes (Thread[Execution worker,5,main]) started.
+Resolve mutations for :app:processDebugUnitTestJavaRes (Thread[Execution worker Thread 3,5,main]) started.
+:app:processDebugUnitTestJavaRes (Thread[Execution worker Thread 2,5,main]) started.
 
 > Task :app:processDebugUnitTestJavaRes
 file or directory '/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/src/test/resources', not found
@@ -1658,8 +1654,7 @@ file or directory '/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant
 file or directory '/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/src/test/resources', not found
 file or directory '/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/src/testDebug/resources', not found
 Resolve mutations for :app:testDebugUnitTest (Thread[Execution worker,5,main]) started.
-:app:testDebugUnitTest (Thread[Execution worker,5,main]) started.
-Gradle Test Executor 1 started executing tests.
+:app:testDebugUnitTest (Thread[included builds,5,main]) started.
 
 > Task :app:testDebugUnitTest
 Transforming junit-4.13.2.jar (junit:junit:4.13.2) with IdentityTransform
@@ -1741,6 +1736,7 @@ Transforming okhttp-4.12.0.jar (com.squareup.okhttp3:okhttp:4.12.0) with Identit
 Transforming okio-jvm-3.6.0.jar (com.squareup.okio:okio-jvm:3.6.0) with IdentityTransform
 Transforming kotlin-stdlib-jdk8-1.9.10.jar (org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.10) with IdentityTransform
 Transforming versionedparcelable-1.1.1.aar (androidx.versionedparcelable:versionedparcelable:1.1.1) with AarToClassTransform
+Transforming lifecycle-common-java8-2.8.6.jar (androidx.lifecycle:lifecycle-common-java8:2.8.6) with IdentityTransform
 Transforming collection-jvm-1.4.4.jar (androidx.collection:collection-jvm:1.4.4) with IdentityTransform
 Transforming kotlin-stdlib-jdk7-1.9.10.jar (org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.10) with IdentityTransform
 Transforming annotation-experimental-1.4.1.aar (androidx.annotation:annotation-experimental:1.4.1) with AarToClassTransform
@@ -1780,12 +1776,11 @@ Transforming listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar (com
 Transforming commons-logging-1.2.jar (commons-logging:commons-logging:1.2) with IdentityTransform
 Transforming failureaccess-1.0.2.jar (com.google.guava:failureaccess:1.0.2) with IdentityTransform
 Transforming checker-qual-3.42.0.jar (org.checkerframework:checker-qual:3.42.0) with IdentityTransform
-Transforming kotlin-parcelize-runtime-1.9.22.jar (org.jetbrains.kotlin:kotlin-parcelize-runtime:1.9.22) with IdentityTransform
-Transforming concurrent-futures-1.1.0.jar (androidx.concurrent:concurrent-futures:1.1.0) with IdentityTransform
 Transforming collection-ktx-1.4.4.jar (androidx.collection:collection-ktx:1.4.4) with IdentityTransform
+Transforming concurrent-futures-1.1.0.jar (androidx.concurrent:concurrent-futures:1.1.0) with IdentityTransform
+Transforming kotlin-parcelize-runtime-1.9.22.jar (org.jetbrains.kotlin:kotlin-parcelize-runtime:1.9.22) with IdentityTransform
 Transforming grpc-api-1.60.1.jar (io.grpc:grpc-api:1.60.1) with IdentityTransform
 Transforming kotlin-android-extensions-runtime-1.9.22.jar (org.jetbrains.kotlin:kotlin-android-extensions-runtime:1.9.22) with IdentityTransform
-Transforming lifecycle-common-java8-2.8.6.jar (androidx.lifecycle:lifecycle-common-java8:2.8.6) with IdentityTransform
 Transforming junit-4.13.2.jar (junit:junit:4.13.2) with IdentityTransform
 Transforming webkit-1.11.0.aar (androidx.webkit:webkit:1.11.0) with ExtractAarTransform
 Transforming webkit-1.11.0.aar (androidx.webkit:webkit:1.11.0) with AarTransform
@@ -1985,7 +1980,7 @@ Transforming checker-qual-3.42.0.jar (org.checkerframework:checker-qual:3.42.0) 
 Transforming android.jar with MockableJarTransform
 Caching disabled for MockableJarTransform: /usr/local/lib/android/sdk/platforms/android-34/android.jar because:
   Build cache is disabled
-Calling mockable JAR artifact transform to create file: /home/runner/.gradle/caches/transforms-4/b7898c9a693b6c5b63c40e4a549c7010-ded8cefa-47d5-4f3f-9fc9-bb967fdd7d57/transformed/android.jar with input /usr/local/lib/android/sdk/platforms/android-34/android.jar
+Calling mockable JAR artifact transform to create file: /home/runner/.gradle/caches/transforms-4/b7898c9a693b6c5b63c40e4a549c7010-90b4b9c8-16ed-4817-bff5-d907b01337d3/transformed/android.jar with input /usr/local/lib/android/sdk/platforms/android-34/android.jar
 Transforming android.jar with MockableJarTransform
 Caching disabled for task ':app:testDebugUnitTest' because:
   Build cache is disabled
@@ -1994,18 +1989,16 @@ Task ':app:testDebugUnitTest' is not up-to-date because:
 Transforming android.jar with MockableJarTransform
 Transforming android.jar with MockableJarTransform
 file or directory '/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/build/intermediates/javac/debugUnitTest/compileDebugUnitTestJavaWithJavac/classes', not found
-Starting process 'Gradle Test Executor 1'. Working directory: /home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app Command: /usr/lib/jvm/temurin-17-jdk-amd64/bin/java -Djava.awt.headless=true -Djava.library.path=/usr/java/packages/lib:/usr/lib64:/lib64:/lib:/usr/lib:/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/src/testDebug/jniLibs:/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/src/test/jniLibs -Dorg.gradle.internal.worker.tmpdir=/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/build/tmp/testDebugUnitTest/work -Dorg.gradle.native=false @/home/runner/.gradle/.tmp/gradle-worker-classpath12419384981182250380txt -Xmx512m -Dfile.encoding=UTF-8 -Duser.country -Duser.language=en -Duser.variant -ea worker.org.gradle.process.internal.worker.GradleWorkerMain 'Gradle Test Executor 1'
+Starting process 'Gradle Test Executor 1'. Working directory: /home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app Command: /usr/lib/jvm/temurin-17-jdk-amd64/bin/java -Djava.awt.headless=true -Djava.library.path=/usr/java/packages/lib:/usr/lib64:/lib64:/lib:/usr/lib:/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/src/testDebug/jniLibs:/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/src/test/jniLibs -Dorg.gradle.internal.worker.tmpdir=/home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/build/tmp/testDebugUnitTest/work -Dorg.gradle.native=false @/home/runner/.gradle/.tmp/gradle-worker-classpath18180628661875207015txt -Xmx512m -Dfile.encoding=UTF-8 -Duser.country -Duser.language=en -Duser.variant -ea worker.org.gradle.process.internal.worker.GradleWorkerMain 'Gradle Test Executor 1'
 Successfully started process 'Gradle Test Executor 1'
+
+Gradle Test Executor 1 started executing tests.
+Gradle Test Executor 1 finished executing tests.
+
+> Task :app:testDebugUnitTest
 
 com.vibetraining.assistant.road.RoadGameTest > mealsAndDrinksCountInTheWeekAndAreSaved STANDARD_OUT
     plain [(244, A), (214, A)] with [(184, B), (290, A)] lines [20 drinks this week. Legs don't recover on beer, recruit., Clean week, recruit. Plan done, 4 drinks. Keep it up.]
-
-com.vibetraining.assistant.road.RoadGameTest > mealsAndDrinksCountInTheWeekAndAreSaved FAILED
-    java.lang.AssertionError
-        at org.junit.Assert.fail(Assert.java:87)
-        at org.junit.Assert.assertTrue(Assert.java:42)
-        at org.junit.Assert.assertTrue(Assert.java:53)
-        at com.vibetraining.assistant.road.RoadGameTest.mealsAndDrinksCountInTheWeekAndAreSaved(RoadGameTest.kt:206)
 
 com.vibetraining.assistant.road.RoadGameTest > pointsComeFromEverythingNotOnlyKm STANDARD_OUT
     points 324 {Running=47, Bike=24, Weights=40, Other activities=23, Planned sessions done=60, Every session done=30, Run km on plan=20, A bit more than planned=10, Sarge's A=40, B or better, 3 weeks in a row=30}
@@ -2023,25 +2016,9 @@ com.vibetraining.assistant.road.RoadGameTest > aSensibleWinterGetsGoodGradesAndM
     weeks=[6:B:85:true:30.0/22.0, 5:A:95:true:26.0/22.0, 4:A:100:true:24.0/22.0, 3:B:80:true:18.0/22.0, 2:A:100:true:21.0/22.0, 1:B:80:true:18.0/22.0]
     map=145.20000000000002 xp=1799 level=7 boss=storm past=[]
     unlocked=[chaser_calico, chaser_chrome, chaser_mech, rider_bleu] lines=[Solid, but you left 8.0 km on the road., No notes. Well, one: keep it boring like that., That's how it's done. On plan, legs intact., Easy, hotshot. 22 km when the plan said 18. Injured runners don't reach Grant Park., No notes. Well, one: keep it boring like that., Easy, hotshot. 22 km when the plan said 18. Injured runners don't reach Grant Park.]
-
-Gradle Test Executor 1 finished executing tests.
-
-> Task :app:testDebugUnitTest FAILED
-
-12 tests completed, 1 failed
-Finished generating test XML results (0.018 secs) into: /home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/build/test-results/testDebugUnitTest
+Finished generating test XML results (0.016 secs) into: /home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/build/test-results/testDebugUnitTest
 Generating HTML test report...
-Finished generating test html results (0.017 secs) into: /home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/build/reports/tests/testDebugUnitTest
+Finished generating test html results (0.051 secs) into: /home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/build/reports/tests/testDebugUnitTest
 
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///home/runner/work/VibeTrainingAssistant/VibeTrainingAssistant/app/build/reports/tests/testDebugUnitTest/index.html
-
-* Try:
-> Run with --scan to get full insights.
-
-BUILD FAILED in 5s
+BUILD SUCCESSFUL in 6s
 22 actionable tasks: 6 executed, 16 up-to-date
-FAILED
