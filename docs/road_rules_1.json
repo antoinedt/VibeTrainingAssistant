@@ -1,0 +1,21 @@
+{
+  "note": "First rules, Dec 2026: points from every activity, the plan, Sarge's grade and streaks.",
+  "run": { "perKm": 3.0 },
+  "ride": { "perMin": 0.4, "dayCap": 60.0 },
+  "weights": { "perSession": 20.0 },
+  "other": { "perMin": 0.25, "dayCap": 30.0 },
+  "plan": {
+    "perSession": 10,
+    "allDone": 30,
+    "kmOnPlan": 20,
+    "kmBitMore": 10,
+    "liftsPerWeek": 2,
+    "extraLift": 10,
+    "extraLiftMax": 1,
+    "runKmCapOfPlan": 1.2
+  },
+  "grade": { "A": 40, "B": 25, "C": 10, "D": 0 },
+  "streaks": { "perWeek": 10, "cap": 60, "kinds": ["plan", "lifts", "runs"] },
+  "bossWin": 100,
+  "levels": { "base": 100.0, "exponent": 1.6 }
+}

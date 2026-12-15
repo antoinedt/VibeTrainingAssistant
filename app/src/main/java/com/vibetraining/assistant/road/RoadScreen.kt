@@ -67,6 +67,7 @@ class RoadViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 val drive = DriveService(app)
                 ChicagoPlanSync.refresh(drive)
+                runCatching { RoadRulesStore.refresh(drive) }
                 RoadStore.syncWithDrive(app)
             }
         }
@@ -150,13 +151,13 @@ fun RoadScreen(onBack: () -> Unit, vm: RoadViewModel = viewModel()) {
                     Text("Training starts Monday, ${DAY.format(st.start)}.", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Every run km moves you along the road from Montréal to Grant Park. Sarge grades each week on the Tuesday after it, " +
-                            "and his grade speeds you up or slows you down for that week.",
+                            "and his grade speeds you up or slows you down for that week. Runs, rides, lifts and the plan all earn points for levels.",
                         style = MaterialTheme.typography.bodyMedium, color = Lake.Muted,
                     )
                 }
             }
-            st.boss?.let { BossCard(it) }
-            st.current?.let { ThisWeek(it) }
+            st.boss?.let { BossCard(it, st.rules.bossWin) }
+            st.current?.let { ThisWeek(it, st) }
             if (st.weeks.isNotEmpty()) {
                 SectionLabel("Sarge's verdict")
                 st.weeks.forEach { VerdictCard(it) }
@@ -165,7 +166,7 @@ fun RoadScreen(onBack: () -> Unit, vm: RoadViewModel = viewModel()) {
                 SectionLabel("Bosses")
                 st.pastBosses.forEach { PastBoss(it) }
             }
-            HowItWorks()
+            HowItWorks(st.rules)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -188,10 +189,10 @@ private fun LevelHeader(st: RoadState) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val span = (st.levelNext - st.levelFloor).coerceAtLeast(1)
             val p = ((st.xp - st.levelFloor).toFloat() / span).coerceIn(0f, 1f)
-            Text("${st.xp} XP", style = LakeNumber.Small, color = Lake.Text)
+            Text("${st.xp} points", style = LakeNumber.Small, color = Lake.Text)
             LinearProgressIndicator(progress = { p }, Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
                 color = Lake.Red, trackColor = Lake.Surface2, drawStopIndicator = {})
-            Text("${st.levelNext - st.xp} XP to level ${st.level + 1}", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+            Text("${st.levelNext - st.xp} points to level ${st.level + 1}", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
         }
     }
 }
@@ -224,7 +225,7 @@ private fun RouteLine(st: RoadState) {
 }
 
 @Composable
-private fun BossCard(b: BossView) {
+private fun BossCard(b: BossView, reward: Int) {
     LakeCard(highlighted = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             AssetImage("road/${b.def.art}.png", 84.dp)
@@ -243,7 +244,7 @@ private fun BossCard(b: BossView) {
             Text(b.progressText, style = MaterialTheme.typography.bodySmall, color = Lake.Text)
             Text(window, style = MaterialTheme.typography.bodySmall, color = Lake.RedSoft)
         }
-        Text("Beat it for 30 XP.", style = MaterialTheme.typography.bodySmall, color = Lake.RedSoft)
+        Text("Beat it for $reward points.", style = MaterialTheme.typography.bodySmall, color = Lake.RedSoft)
     }
 }
 
@@ -263,15 +264,45 @@ private fun PastBoss(b: BossView) {
 }
 
 @Composable
-private fun ThisWeek(w: WeekVerdict) {
+private fun ThisWeek(w: WeekVerdict, st: RoadState) {
     LakeCard {
         SectionLabel("This week · from ${DAY.format(w.monday)}")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Stat("Run km", "${fmtKm(w.done.km)} / ${fmtKm(w.target.km)}")
             Stat("Runs", "${w.done.runs} / ${w.target.runs}")
-            Stat("Lifts", "${w.done.gymDays} / 2")
+            Stat("Lifts", "${w.done.gymDays} / ${RoadGame.liftsAsked(w.target, st.rules)}")
+            Stat("Points", "${w.points.total}")
         }
-        Text("Sarge grades it on Tuesday ${DAY.format(w.monday.plusDays(8))}.", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+        PointParts(w.points)
+        val going = st.streaks.filter { it.value >= 1 }
+        if (going.isNotEmpty()) {
+            Text(
+                "Streaks going: " + going.entries.joinToString(" · ") { (k, n) -> streakShort(k) + " " + n },
+                style = MaterialTheme.typography.bodySmall, color = Lake.Yellow,
+            )
+        }
+        Text("Sarge grades it on Tuesday ${DAY.format(w.monday.plusDays(8))}. Grade and streak points come then.",
+            style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+    }
+}
+
+private fun streakShort(kind: String) = when (kind) {
+    "plan" -> "B or better"
+    "lifts" -> "two lifts"
+    "runs" -> "every run"
+    else -> kind
+}
+
+@Composable
+private fun PointParts(p: WeekPoints) {
+    if (p.parts.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        p.parts.forEach { (label, v) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+                Text("+$v", style = MaterialTheme.typography.bodySmall, color = Lake.Text)
+            }
+        }
     }
 }
 
@@ -285,7 +316,8 @@ private fun Stat(label: String, value: String) {
 
 @Composable
 private fun VerdictCard(w: WeekVerdict) {
-    LakeCard {
+    var open by remember { mutableStateOf(false) }
+    LakeCard(onClick = { open = !open }) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
             if (w.settled) {
                 Box(Modifier.size(46.dp).background(gradeColor(w.grade), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
@@ -307,26 +339,37 @@ private fun VerdictCard(w: WeekVerdict) {
                         AssetImage("road/sarge.png", 28.dp)
                         Text("“${w.line}”", style = MaterialTheme.typography.bodyMedium, color = Lake.Text)
                     }
-                    Text(Grade.paceLabel(w.grade) + " on the map", style = MaterialTheme.typography.bodySmall, color = gradeColor(w.grade))
+                    Text(Grade.paceLabel(w.grade) + " on the map · +${w.points.total} points", style = MaterialTheme.typography.bodySmall, color = gradeColor(w.grade))
                 } else {
-                    Text("Sarge grades it on Tuesday.", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+                    Text("Sarge grades it on Tuesday. +${w.points.total} points so far.", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
                 }
+                if (open) PointParts(w.points)
             }
         }
     }
 }
 
 @Composable
-private fun HowItWorks() {
+private fun HowItWorks(r: RoadRules) {
     var open by remember { mutableStateOf(false) }
     LakeCard(onClick = { open = !open }) {
         Text("How it works", style = MaterialTheme.typography.titleSmall)
         if (open) {
+            fun n(v: Double) = if (v == v.roundToInt().toDouble()) "${v.roundToInt()}" else String.format(Locale.US, "%.2f", v).trimEnd('0')
             Text(
                 "Run km move you toward Grant Park. Sarge grades each week on the Tuesday after it: on plan, two lifts, no big jumps " +
                     "and no long run past the plan. An A moves you 1.2 times your km that week, a B 1.0, a C 0.85, a D 0.7.\n\n" +
-                    "XP is your map km, plus 5 for each gym day and 30 for each boss beaten. Bosses show up as you level up. " +
-                    "Some targets earn you something for the indoor bike. Those stay a surprise.",
+                    "Points: ${n(r.run.perKm)} per run km, ${n(r.ride.perMin * 60)} per hour on the bike, ${n(r.weights.perSession)} per gym day, " +
+                    "${n(r.other.perMin * 60)} per hour of anything else. Run km past ${(r.plan.runKmCapOfPlan * 100).roundToInt()}% of the plan earn nothing.\n\n" +
+                    "Following the plan: ${r.plan.perSession} per planned session done, ${r.plan.allDone} more when every session is done, " +
+                    "${r.plan.kmOnPlan} for run km within 10% of the plan, ${r.plan.kmBitMore} more for a little over it, " +
+                    "${r.plan.extraLift} for an extra lift. Sarge's grade adds " +
+                    listOf("A", "B", "C", "D").joinToString(", ") { "${r.grade[it] ?: 0} for a $it" } + ".\n\n" +
+                    "Streaks: weeks in a row graded B or better, with two lifts, or with every planned run. From the second week, " +
+                    "${r.streaks.perWeek} points per week in the streak, up to ${r.streaks.cap}.\n\n" +
+                    "Each level takes more points than the last. Bosses show up as you level up, and beating one is worth ${r.bossWin}. " +
+                    "Some targets earn you something for the indoor bike. Those stay a surprise.\n\n" +
+                    "The point rules can change each month. A graded week keeps its points.",
                 style = MaterialTheme.typography.bodySmall, color = Lake.Muted,
             )
         }

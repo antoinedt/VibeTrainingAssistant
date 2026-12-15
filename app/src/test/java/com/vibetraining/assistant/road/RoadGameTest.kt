@@ -59,9 +59,13 @@ class RoadGameTest {
 
     @Test
     fun levelsAndBosses() {
-        assertEquals(1, RoadGame.levelFor(0))
-        assertEquals(2, RoadGame.levelFor(12))
-        assertEquals(3, RoadGame.levelFor(48))
+        val r = RoadRules()
+        assertEquals(1, r.levelFor(0))
+        assertEquals(1, r.levelFor(99))
+        assertEquals(2, r.levelFor(100))
+        assertEquals(3, r.levelFor(r.pointsFor(3)))
+        // Each level takes more points than the one before.
+        assertTrue((2..30).all { r.pointsFor(it + 1) - r.pointsFor(it) > r.pointsFor(it) - r.pointsFor(it - 1) })
         assertEquals("storm", Bosses.forLevel(3).key)
         assertEquals("dragon", Bosses.forLevel(13).key)
         assertEquals("storm", Bosses.forLevel(15).key)
@@ -79,5 +83,65 @@ class RoadGameTest {
         assertEquals("A", m.verdicts.single().grade)
         assertEquals("won", m.bosses.single().status)
         assertEquals(1, m.unlocks.size)
+    }
+
+    private fun ride(d: LocalDate, min: Int) = CActivity(id++, "Bike", "VirtualRide", d, "${d}T18:00:00Z", 20.0, min * 60, 0.0, 130.0, null)
+    private fun walk(d: LocalDate, min: Int) = CActivity(id++, "Walk", "Walk", d, "${d}T12:00:00Z", 4.0, min * 60, 0.0, null, null)
+
+    @Test
+    fun pointsComeFromEverythingNotOnlyKm() {
+        val r = RoadRules()
+        val t = WeekTarget(15.0, 3, 6.0, true, bikes = 1, lifts = 2)
+        val m = start
+        val acts = listOf(run(m, 5.0), run(m.plusDays(2), 5.0), run(m.plusDays(4), 5.5), ride(m.plusDays(1), 60), walk(m.plusDays(5), 90))
+        val p = RoadGame.weekPoints(r, t, acts, gymDays = 2, grade = "A", streaks = mapOf("plan" to 3, "lifts" to 1))
+        val parts = p.parts.toMap()
+        println("points ${p.total} $parts")
+        assertEquals(47, parts["Running"]) // 15.5 km x 3, rounded
+        assertEquals(24, parts["Bike"])
+        assertEquals(40, parts["Weights"])
+        assertEquals(23, parts["Other activities"])
+        assertEquals(60, parts["Planned sessions done"])
+        assertEquals(30, parts["Every session done"])
+        assertEquals(20, parts["Run km on plan"])
+        assertEquals(10, parts["A bit more than planned"])
+        assertEquals(40, parts["Sarge's A"])
+        assertEquals(30, parts[RoadGame.streakLabel("plan", 3)])
+        assertTrue(RoadGame.streakLabel("lifts", 1) !in parts) // a streak counts from its second week
+    }
+
+    @Test
+    fun runningFarPastThePlanEarnsNothingMore() {
+        val r = RoadRules()
+        val t = WeekTarget(15.0, 3, 6.0, true)
+        val m = start
+        val onPlan = RoadGame.weekPoints(r, t, listOf(run(m, 5.0), run(m.plusDays(2), 5.0), run(m.plusDays(4), 5.0)), 0)
+        val double = RoadGame.weekPoints(r, t, listOf(run(m, 10.0), run(m.plusDays(2), 10.0), run(m.plusDays(4), 10.0)), 0)
+        println("on plan ${onPlan.total} double ${double.total}")
+        assertEquals(54, double.parts.toMap()["Running"]) // capped at 18 km
+        assertTrue(double.total < onPlan.total + 10) // no plan bonus for doubling it
+    }
+
+    @Test
+    fun aGradedWeekKeepsItsPointsWhenRulesChange() {
+        val acts = (1..3).flatMap { week(it, listOf(0 to 5.0, 2 to 5.0, 4 to 8.0), listOf(1, 3)) } + week(4, listOf(0 to 5.0), emptyList())
+        val today = LocalDate.of(2027, 1, 13)
+        val (st, save) = RoadGame.compute(today, acts, emptyList(), plan, ChicagoOverrides(), RoadSave(), rules = RoadRules(version = 1))
+        assertTrue(save.verdicts.all { it.points > 0 && it.rules == 1 })
+        val richer = RoadRules(version = 2, run = Rate(perKm = 10.0))
+        val (st2, _) = RoadGame.compute(today, acts, emptyList(), plan, ChicagoOverrides(), save, rules = richer)
+        val graded = st.weeks.filter { it.settled }.sumOf { it.points.total }
+        assertEquals(graded, st2.weeks.filter { it.settled }.sumOf { it.points.total })
+        // Only the week not yet graded uses the new rules.
+        assertTrue(st2.xp > st.xp)
+    }
+
+    @Test
+    fun rulesFileWithOnlySomeFieldsStillLoads() {
+        val r = RoadRulesStore.parse("""{"run":{"perKm":4},"streaks":{"perWeek":15},"unknown":1}""")
+        assertEquals(4.0, r.run.perKm, 0.0)
+        assertEquals(15, r.streaks.perWeek)
+        assertEquals(60, r.streaks.cap)
+        assertEquals(20.0, r.weights.perSession, 0.0)
     }
 }
