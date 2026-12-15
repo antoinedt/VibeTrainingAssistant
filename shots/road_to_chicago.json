@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "verdicts": [
+    {
+      "n": 1,
+      "monday": "2026-12-21",
+      "grade": "A",
+      "score": 93,
+      "line": "Textbook week, recruit.",
+      "km": 17.0,
+      "plannedKm": 18.0,
+      "runs": 3,
+      "plannedRuns": 3,
+      "gym": 2,
+      "longest": 7.0,
+      "savedAt": 1,
+      "points": 249,
+      "parts": {
+        "Running": 51,
+        "Bike": 20,
+        "Weights": 40,
+        "Other activities": 18,
+        "Planned sessions done": 60,
+        "Run km on plan": 20,
+        "Sarge's A": 40
+      },
+      "rules": -1,
+      "plannedLifts": 2
+    },
+    {
+      "n": 2,
+      "monday": "2026-12-28",
+      "grade": "A",
+      "score": 88,
+      "line": "No notes. Well, one: keep it boring like that.",
+      "km": 20.0,
+      "plannedKm": 21.0,
+      "runs": 3,
+      "plannedRuns": 3,
+      "gym": 1,
+      "longest": 8.0,
+      "savedAt": 1802250004871,
+      "points": 268,
+      "parts": {
+        "Running": 60,
+        "Bike": 20,
+        "Weights": 20,
+        "Other activities": 18,
+        "Planned sessions done": 50,
+        "Run km on plan": 20,
+        "Sarge's A": 40,
+        "B or better, 2 weeks in a row": 20,
+        "Every planned run, 2 weeks in a row": 20
+      },
+      "rules": -1,
+      "plannedLifts": 2
+    },
+    {
+      "n": 3,
+      "monday": "2027-01-04",
+      "grade": "A",
+      "score": 100,
+      "line": "Textbook week, recruit. 17 km and 2 lifts. Do it again.",
+      "km": 17.0,
+      "plannedKm": 18.0,
+      "runs": 3,
+      "plannedRuns": 3,
+      "gym": 2,
+      "longest": 7.0,
+      "savedAt": 1802250004871,
+      "points": 309,
+      "parts": {
+        "Running": 51,
+        "Bike": 20,
+        "Weights": 40,
+        "Other activities": 18,
+        "Planned sessions done": 60,
+        "Run km on plan": 20,
+        "Sarge's A": 40,
+        "B or better, 3 weeks in a row": 30,
+        "Every planned run, 3 weeks in a row": 30
+      },
+      "rules": -1,
+      "plannedLifts": 2
+    },
+    {
+      "n": 4,
+      "monday": "2027-01-11",
+      "grade": "A",
+      "score": 100,
+      "line": "That's how it's done. On plan, legs intact.",
+      "km": 23.0,
+      "plannedKm": 24.0,
+      "runs": 3,
+      "plannedRuns": 3,
+      "gym": 2,
+      "longest": 10.0,
+      "savedAt": 1802250004871,
+      "points": 367,
+      "parts": {
+        "Running": 69,
+        "Bike": 20,
+        "Weights": 40,
+        "Other activities": 18,
+        "Planned sessions done": 60,
+        "Run km on plan": 20,
+        "Sarge's A": 40,
+        "B or better, 4 weeks in a row": 40,
+        "Two lifts, 2 weeks in a row": 20,
+        "Every planned run, 4 weeks in a row": 40
+      },
+      "rules": -1,
+      "plannedLifts": 2
+    },
+    {
+      "n": 5,
+      "monday": "2027-01-18",
+      "grade": "D",
+      "score": 28,
+      "line": "Easy, hotshot. 42 km when the plan said 26. Injured runners don't reach Grant Park.",
+      "km": 42.0,
+      "plannedKm": 26.0,
+      "runs": 4,
+      "plannedRuns": 4,
+      "gym": 1,
+      "longest": 16.0,
+      "savedAt": 1802250004871,
+      "points": 262,
+      "parts": {
+        "Running": 94,
+        "Bike": 20,
+        "Weights": 20,
+        "Other activities": 18,
+        "Planned sessions done": 60,
+        "Every planned run, 5 weeks in a row": 50
+      },
+      "rules": -1,
+      "plannedLifts": 2
+    },
+    {
+      "n": 6,
+      "monday": "2027-01-25",
+      "grade": "A",
+      "score": 100,
+      "line": "Textbook week, recruit. 30 km and 2 lifts. Do it again.",
+      "km": 30.0,
+      "plannedKm": 30.0,
+      "runs": 4,
+      "plannedRuns": 4,
+      "gym": 2,
+      "longest": 12.0,
+      "savedAt": 1802250004871,
+      "points": 368,
+      "parts": {
+        "Running": 90,
+        "Bike": 20,
+        "Weights": 40,
+        "Other activities": 18,
+        "Planned sessions done": 70,
+        "Run km on plan": 20,
+        "A bit more than planned": 10,
+        "Sarge's A": 40,
+        "Every planned run, 6 weeks in a row": 60
+      },
+      "rules": -1,
+      "plannedLifts": 2
+    },
+    {
+      "n": 7,
+      "monday": "2027-02-01",
+      "grade": "A",
+      "score": 100,
+      "line": "That's how it's done. On plan, legs intact.",
+      "km": 33.0,
+      "plannedKm": 34.0,
+      "runs": 4,
+      "plannedRuns": 4,
+      "gym": 2,
+      "longest": 13.0,
+      "savedAt": 1802250004871,
+      "points": 407,
+      "parts": {
+        "Running": 99,
+        "Bike": 20,
+        "Weights": 40,
+        "Other activities": 18,
+        "Planned sessions done": 70,
+        "Run km on plan": 20,
+        "Sarge's A": 40,
+        "B or better, 2 weeks in a row": 20,
+        "Two lifts, 2 weeks in a row": 20,
+        "Every planned run, 7 weeks in a row": 60
+      },
+      "rules": -1,
+      "plannedLifts": 2
+    }
+  ],
+  "bosses": [
+    {
+      "level": 3,
+      "key": "storm",
+      "start": "2027-01-12",
+      "from": "2027-01-12",
+      "to": "2027-01-18",
+      "status": "won",
+      "doneOn": "2027-01-15",
+      "target": 0.0,
+      "savedAt": 1
+    },
+    {
+      "level": 5,
+      "key": "spider",
+      "start": "2027-02-10",
+      "from": "2027-02-10",
+      "to": "2027-02-19",
+      "status": "active",
+      "target": 0.0,
+      "savedAt": 1802250004871
+    }
+  ],
+  "unlocks": [
+    {
+      "key": "chaser_calico",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250049903
+    },
+    {
+      "key": "chaser_lantern",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250057479
+    },
+    {
+      "key": "chaser_chrome",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250064722
+    },
+    {
+      "key": "chaser_neonsign",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250072005
+    },
+    {
+      "key": "chaser_cruiser",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250079242
+    },
+    {
+      "key": "chaser_mech",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250086556
+    },
+    {
+      "key": "chaser_oni",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250093836
+    },
+    {
+      "key": "rider_climber",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250101068
+    },
+    {
+      "key": "rider_bleu",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250108334
+    },
+    {
+      "key": "chase_all",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250115654
+    }
+  ]
+}

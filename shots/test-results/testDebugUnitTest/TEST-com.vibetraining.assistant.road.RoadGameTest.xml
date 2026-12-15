@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.vibetraining.assistant.road.RoadGameTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-15T03:25:33" hostname="runnervm5g69j" time="0.248">
+  <properties/>
+  <testcase name="rulesFileWithOnlySomeFieldsStillLoads" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.091"/>
+  <testcase name="nothingBeforeTheStart" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.024"/>
+  <testcase name="pointsComeFromEverythingNotOnlyKm" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.017"/>
+  <testcase name="runningFarPastThePlanEarnsNothingMore" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.006"/>
+  <testcase name="levelsAndBosses" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.002"/>
+  <testcase name="aGradedWeekKeepsItsPointsWhenRulesChange" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.048"/>
+  <testcase name="tooMuchTooSoonIsMarkedDown" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.014"/>
+  <testcase name="mergeKeepsFirstGradeAndSettledBoss" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.017"/>
+  <testcase name="aSensibleWinterGetsGoodGradesAndMovesAlong" classname="com.vibetraining.assistant.road.RoadGameTest" time="0.025"/>
+  <system-out><![CDATA[points 324 {Running=47, Bike=24, Weights=40, Other activities=23, Planned sessions done=60, Every session done=30, Run km on plan=20, A bit more than planned=10, Sarge's A=40, B or better, 3 weeks in a row=30}
+on plan 105 double 84
+w2 D 40 Too much, too soon. 56 km against 21 planned. Rest is training too.
+weeks=[6:B:85:true:30.0/22.0, 5:A:95:true:26.0/22.0, 4:A:100:true:24.0/22.0, 3:B:80:true:18.0/22.0, 2:A:100:true:21.0/22.0, 1:B:80:true:18.0/22.0]
+map=145.20000000000002 xp=1799 level=7 boss=storm past=[]
+unlocked=[chaser_calico, chaser_chrome, chaser_mech, rider_bleu] lines=[Solid, but you left 8.0 km on the road., No notes. Well, one: keep it boring like that., That's how it's done. On plan, legs intact., Easy, hotshot. 22 km when the plan said 18. Injured runners don't reach Grant Park., No notes. Well, one: keep it boring like that., Easy, hotshot. 22 km when the plan said 18. Injured runners don't reach Grant Park.]
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
