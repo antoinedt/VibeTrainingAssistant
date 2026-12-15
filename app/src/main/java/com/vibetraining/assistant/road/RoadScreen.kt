@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -449,36 +450,12 @@ fun RoadHomeCard(onClick: () -> Unit) {
         RoadStore.init(context)
         runCatching { RoadStore.refresh(context) }
     }
-    LakeCard(onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(52.dp).background(Lake.RedDeep, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("LVL", fontFamily = Barlow, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = Lake.RedSoft)
-                    Text("${st.level}", style = LakeNumber.Medium, color = Color.White)
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("ROAD TO CHICAGO", style = MaterialTheme.typography.titleMedium)
-                val line = when {
-                    !st.started -> "Starts Monday, ${DAY.format(st.start)}"
-                    st.arrived -> "At Grant Park · ${st.laps} lakefront laps"
-                    else -> {
-                        val next = Route.nextStop(st.mapKm)
-                        "${fmtKm(st.mapKm)} km · ${next?.let { "${fmtKm(it.km - st.mapKm)} km to ${it.name}" } ?: ""}"
-                    }
-                }
-                Text(line, style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
-                LinearProgressIndicator(progress = { (st.mapKm / Route.TOTAL).toFloat().coerceIn(0f, 1f) },
-                    Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = Lake.Red, trackColor = Lake.Surface2,
-                    drawStopIndicator = {})
-            }
-            val boss = st.boss
-            if (boss != null) AssetImage("road/${boss.def.art}.png", 40.dp)
-            else st.weeks.firstOrNull { it.settled }?.let { w ->
-                Box(Modifier.size(36.dp).background(gradeColor(w.grade), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                    Text(w.grade, style = LakeNumber.Small, color = Lake.Navy)
-                }
-            }
+    // The top of the Road to Chicago screen (level, points and map); a tap opens the whole screen.
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.fillMaxWidth().clickable(onClick = onClick)) { LevelHeader(st) }
+        LakeCard(onClick = onClick) {
+            RoadMap(st.mapKm, Modifier.clip(RoundedCornerShape(8.dp)))
+            RouteLine(st)
         }
     }
     st.unseen.firstOrNull()?.let { u -> RevealDialog(u) { RoadStore.markSeen(context, listOf(u.key)) } }

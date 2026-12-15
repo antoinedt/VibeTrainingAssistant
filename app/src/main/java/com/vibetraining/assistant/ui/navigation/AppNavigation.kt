@@ -33,7 +33,6 @@ fun AppNavigation() {
         composable(Screen.Home.route) {
             HomeScreen(
                 onCalendar = { navController.navigate(Screen.Calendar.route) },
-                onCompare = { navController.navigate(Screen.Compare.route) },
                 onGym = { navController.navigate(Screen.Gym.route) },
                 onArchive = { navController.navigate(Screen.Archive.route) },
                 onBike = { navController.navigate(Screen.Bike.route) },
@@ -50,7 +49,8 @@ fun AppNavigation() {
         composable(Screen.Archive.route) {
             ArchiveScreen(
                 onBack = { navController.popBackStack() },
-                onLogChicago26 = { navController.navigate(Screen.Training.route) }
+                onLogChicago26 = { navController.navigate(Screen.Training.route) },
+                onCompare = { navController.navigate(Screen.Compare.route) },
             )
         }
         composable(Screen.Bike.route) {
