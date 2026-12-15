@@ -112,6 +112,22 @@ data class WeekPoints(val total: Int, val parts: List<Pair<String, Int>>)
 /** What was done in one week. */
 data class WeekDone(val km: Double, val runs: Int, val longest: Double, val gymDays: Int)
 
+/** Meals and drinks logged in the Repas app for one week (only logged days count). */
+data class WeekHabits(
+    val dinners: Int = 0,
+    val home: Int = 0,
+    val out: Int = 0,
+    /** Points from Repas labels on home dinners. */
+    val labelPoints: Int = 0,
+    val drinkDays: Int = 0,
+    val drinks: Int = 0,
+    val dryDays: Int = 0,
+    val heavyDays: Int = 0,
+) {
+    val anyDrinks: Boolean get() = drinkDays > 0
+    val anyMeals: Boolean get() = dinners > 0
+}
+
 data class WeekVerdict(
     val n: Int,
     val monday: LocalDate,
@@ -124,6 +140,7 @@ data class WeekVerdict(
     val settled: Boolean,
     /** Points so far; grade and streak points are added when Sarge grades the week. */
     val points: WeekPoints = WeekPoints(0, emptyList()),
+    val habits: WeekHabits = WeekHabits(),
 )
 
 @Serializable
@@ -146,6 +163,11 @@ data class SavedVerdict(
     /** The point rules version used. */
     val rules: Int = -1,
     val plannedLifts: Int = 2,
+    /** Repas: dinners logged, meals out, days with drinks logged and the week's drinks. */
+    val dinners: Int = 0,
+    val mealsOut: Int = 0,
+    val drinkDays: Int = 0,
+    val drinks: Int = 0,
 )
 
 /* ---------------------------------------------------------------- bosses */
@@ -362,6 +384,36 @@ object RoadGame {
         return WeekDone(r.sumOf { it.km }, r.size, r.maxOfOrNull { it.km } ?: 0.0, g)
     }
 
+    /** Meals and drinks of the week starting [monday], up to [upTo]. */
+    fun habits(monday: LocalDate, meals: Map<LocalDate, MealDay>, rules: RoadRules, upTo: LocalDate? = null): WeekHabits {
+        val end = monday.plusDays(6).let { if (upTo != null && upTo.isBefore(it)) upTo else it }
+        val days = (0..6).map { monday.plusDays(it.toLong()) }.filter { !it.isAfter(end) }.mapNotNull { meals[it] }
+        val outNames = rules.food.outNames.map { it.lowercase() }
+        val dinners = days.mapNotNull { m -> m.dinner?.let { it to m.labels } }
+        val out = dinners.count { (n, _) -> n.lowercase() in outNames }
+        val labelPts = dinners.filter { (n, _) -> n.lowercase() !in outNames }
+            .sumOf { (_, l) -> l.maxOfOrNull { rules.food.labels[it] ?: 0 } ?: 0 }
+        val drinks = days.mapNotNull { it.drinks }
+        return WeekHabits(
+            dinners = dinners.size, home = dinners.size - out, out = out, labelPoints = labelPts,
+            drinkDays = drinks.size, drinks = drinks.sum(), dryDays = drinks.count { it == 0 },
+            heavyDays = drinks.count { it > rules.drinks.heavyDay },
+        )
+    }
+
+    /** Sarge's score with meals and drinks: points off for too many drinks or meals out, a little back for a good drinks week. */
+    fun score(t: WeekTarget, d: WeekDone, prevKm: Double?, h: WeekHabits, rules: RoadRules): Int {
+        var s = score(t, d, prevKm)
+        val sh = rules.sargeHabits
+        if (h.anyDrinks) {
+            if (h.drinks > rules.drinks.weekMax) s -= sh.drinksOverWeekMax
+            s -= min(h.heavyDays * sh.perHeavyDay, sh.heavyDayMax)
+            if (h.drinkDays >= rules.drinks.minLoggedDays && h.drinks <= rules.drinks.weekGood) s += sh.goodDrinkWeek
+        }
+        if (h.out > rules.food.outFreePerWeek + 1) s -= sh.manyMealsOut
+        return s.coerceIn(0, 100)
+    }
+
     fun score(t: WeekTarget, d: WeekDone, prevKm: Double?): Int {
         val ratio = if (t.km > 0) d.km / t.km else 1.0
         // Short of the plan costs more the further short it is; over it costs fast (not getting hurt comes first).
@@ -399,6 +451,7 @@ object RoadGame {
         gymDays: Int,
         grade: String? = null,
         streaks: Map<String, Int> = emptyMap(),
+        h: WeekHabits = WeekHabits(),
     ): WeekPoints {
         val parts = mutableListOf<Pair<String, Int>>()
         fun add(label: String, v: Double) { val r = v.roundToInt(); if (r != 0) parts += label to r }
@@ -425,11 +478,33 @@ object RoadGame {
             if (ratio >= 1.0 && ratio <= 1.1) add("A bit more than planned", p.kmBitMore.toDouble())
         }
         add("Extra lift", min(max(0, gymDays - lifts), p.extraLiftMax) * p.extraLift.toDouble())
+
+        val f = rules.food
+        if (h.anyMeals) {
+            add("Dinners at home", (h.home * f.homeDinner + h.labelPoints).toDouble())
+            if (h.dinners >= f.minLogged && h.out <= f.outFreePerWeek) add("${f.outFreePerWeek} meals out or fewer", f.outUnderBonus.toDouble())
+            if (h.out > f.outFreePerWeek) add("${h.out} meals out", (h.out - f.outFreePerWeek) * f.outOver.toDouble())
+        }
+        val dr = rules.drinks
+        if (h.anyDrinks) {
+            add("Days without a drink", h.dryDays * dr.dryDay.toDouble())
+            if (h.drinkDays >= dr.minLoggedDays && h.drinks <= dr.weekGood) add("${h.drinks} drinks this week", dr.weekGoodBonus.toDouble())
+            if (h.drinks > dr.weekMax) add("${h.drinks} drinks this week", dr.weekOver.toDouble())
+            add("Days over ${dr.heavyDay} drinks", h.heavyDays * dr.heavyDayPoints.toDouble())
+        }
         if (grade != null) add("Sarge's $grade", (rules.grade[grade] ?: 0).toDouble())
         streaks.forEach { (kind, n) ->
             if (n >= 2) add(streakLabel(kind, n), min(rules.streaks.perWeek * n, rules.streaks.cap).toDouble())
         }
-        return WeekPoints(parts.sumOf { it.second }, parts)
+        return WeekPoints(max(0, parts.sumOf { it.second }), parts)
+    }
+
+    /** One line on a week's meals and drinks, or null when nothing was logged in Repas. */
+    fun habitsLine(h: WeekHabits): String? {
+        val bits = mutableListOf<String>()
+        if (h.anyMeals) bits += "${h.home} dinner${if (h.home == 1) "" else "s"} at home, ${h.out} out"
+        if (h.anyDrinks) bits += "${h.drinks} drink${if (h.drinks == 1) "" else "s"} (${h.drinkDays} day${if (h.drinkDays == 1) "" else "s"} logged)"
+        return bits.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
 
     fun streakLabel(kind: String, n: Int) = when (kind) {
@@ -447,7 +522,7 @@ object RoadGame {
     )
 
     /** Sarge's one line on a week, in his voice, from what stood out. */
-    fun sargeLine(n: Int, grade: String, t: WeekTarget, d: WeekDone, prevKm: Double?): String {
+    fun sargeLine(n: Int, grade: String, t: WeekTarget, d: WeekDone, prevKm: Double?, h: WeekHabits = WeekHabits(), rules: RoadRules = RoadRules()): String {
         fun k(v: Double) = if (v >= 10) v.roundToInt().toString() else String.format(java.util.Locale.US, "%.1f", v)
         fun pick(vararg s: String) = s[Math.floorMod(n, s.size)]
         val ratio = if (t.km > 0) d.km / t.km else 1.0
@@ -462,9 +537,21 @@ object RoadGame {
                 "Too much, too soon. ${k(d.km)} km against ${k(t.km)} planned. Rest is training too.",
                 "Easy, hotshot. ${k(d.km)} km when the plan said ${k(t.km)}. Injured runners don't reach Grant Park.",
             )
+            h.anyDrinks && (h.drinks > rules.drinks.weekMax || h.heavyDays > 0) -> pick(
+                "${h.drinks} drinks this week. Legs don't recover on beer, recruit.",
+                "The running was fine. ${h.drinks} drinks wasn't. Ease off the bar.",
+            )
             tooLong -> pick(
                 "That ${k(d.longest)} km run was longer than the plan. Don't get hurt on my watch.",
                 "Long run went past the plan. Keep it at ${k(t.longKm)} and you'll get there in one piece.",
+            )
+            grade == "A" && h.drinkDays >= rules.drinks.minLoggedDays && h.drinks <= rules.drinks.weekGood -> pick(
+                "On plan, two lifts, easy on the drinks. That's a soldier.",
+                "Clean week, recruit. Plan done, ${h.drinks} drinks. Keep it up.",
+            )
+            h.out > rules.food.outFreePerWeek + 1 && grade != "A" -> pick(
+                "${h.out} meals out. Fuel matters, recruit. Cook a few more.",
+                "Restaurants ${h.out} times this week. Training starts in the kitchen.",
             )
             grade == "A" -> pick(
                 "Textbook week, recruit. ${k(d.km)} km and ${d.gymDays} lifts. Do it again.",
@@ -512,6 +599,7 @@ object RoadGame {
         saved: RoadSave,
         now: Long = System.currentTimeMillis(),
         rules: RoadRules = RoadRules(version = -1),
+        meals: Map<LocalDate, MealDay> = emptyMap(),
     ): Pair<RoadState, RoadSave> {
         val start = plan.start.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val inRange = activities.filter { !it.date.isBefore(start) && !it.date.isAfter(today) }
@@ -552,21 +640,25 @@ object RoadGame {
                     if (sv.points < 0) savedV[n] = sv.copy(points = pts.total, parts = pts.parts.toMap(), rules = rules.version,
                         plannedLifts = liftsAsked(target, rules))
                     streak.putAll(st)
-                    WeekVerdict(n, monday, t, d, sv.grade, sv.score, sv.line, true, pts)
+                    val h = WeekHabits(dinners = sv.dinners, home = sv.dinners - sv.mealsOut, out = sv.mealsOut,
+                        drinkDays = sv.drinkDays, drinks = sv.drinks)
+                    WeekVerdict(n, monday, t, d, sv.grade, sv.score, sv.line, true, pts, h)
                 }
                 else -> {
-                    val s = score(target, done, prevKm)
+                    val h = habits(monday, meals, rules, if (isCurrent) today else null)
+                    val s = score(target, done, prevKm, h, rules)
                     val g = Grade.of(s)
                     val settledNow = !today.isBefore(gradeDay)
                     val pts = if (settledNow) {
                         val st = nextStreaks(streakHits(g, done.runs, target.runs, done.gymDays, liftsAsked(target, rules)))
                         streak.putAll(st)
-                        weekPoints(rules, target, weekActs, done.gymDays, g, st)
-                    } else weekPoints(rules, target, weekActs.filter { !it.date.isAfter(today) }, done.gymDays)
-                    val v = WeekVerdict(n, monday, target, done, g, s, sargeLine(n, g, target, done, prevKm), settledNow, pts)
+                        weekPoints(rules, target, weekActs, done.gymDays, g, st, h)
+                    } else weekPoints(rules, target, weekActs.filter { !it.date.isAfter(today) }, done.gymDays, h = h)
+                    val v = WeekVerdict(n, monday, target, done, g, s, sargeLine(n, g, target, done, prevKm, h, rules), settledNow, pts, h)
                     if (v.settled) savedV[n] = SavedVerdict(n, monday.toString(), g, s, v.line, round1(done.km), round1(target.km),
                         done.runs, target.runs, done.gymDays, round1(done.longest), now,
-                        pts.total, pts.parts.toMap(), rules.version, liftsAsked(target, rules))
+                        pts.total, pts.parts.toMap(), rules.version, liftsAsked(target, rules),
+                        h.dinners, h.out, h.drinkDays, h.drinks)
                     v
                 }
             }

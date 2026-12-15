@@ -2,7 +2,7 @@
 
 The app reads the newest `road_rules_<n>.json` in the Drive folder VibeTrainingAssistant
 (highest n wins; the version is taken from the file name). Without one, it uses the built-in
-rules, which are the same as `docs/road_rules_1.json`. Any field left out keeps its built-in
+rules, which are the same as the newest `docs/road_rules_<n>.json` (now `road_rules_2.json`). Any field left out keeps its built-in
 value, so a file can hold only what changes.
 
 A plan week gets its points when Sarge grades it (the Tuesday after the week). Those points are
@@ -25,10 +25,13 @@ weeks not graded yet. Levels and the boss reward always use the newest rules, so
 | `streaks` | `perWeek` x weeks in a row, from the second week, up to `cap`. `kinds`: `plan` (graded B or better), `lifts` (lifts asked for done), `runs` (every planned run). |
 | `bossWin` | Points for each boss beaten. |
 | `levels` | Level L needs `base` x (L-1)^`exponent` points. |
+| `food` | From the Repas app (Drive folder `Repas`, `repas-donnees.json`). `homeDinner` per dinner not named in `outNames`, plus the best of `labels` (Repas recipe labels). A week with `minLogged` dinners logged and at most `outFreePerWeek` meals out gets `outUnderBonus`; each meal out past that adds `outOver`. |
+| `drinks` | Daily counts from Repas; a day not logged counts as nothing. `dryDay` per day logged at 0. `weekGoodBonus` when the week is at or under `weekGood` with `minLoggedDays` logged. `weekOver` when over `weekMax`. `heavyDayPoints` per day over `heavyDay`. |
+| `sargeHabits` | Points off Sarge's 0-100 score: `drinksOverWeekMax`, `perHeavyDay` (up to `heavyDayMax`), `manyMealsOut` (meals out past `outFreePerWeek` + 1); `goodDrinkWeek` added back for a good drinks week. |
 
 ## Monthly review
 
 Read `road_to_chicago.json` (each graded week has `points`, `parts` by source and `rules`),
-the plan, Strava and his goals (not getting hurt, more running, more weight sessions). Propose
+the plan, Strava and his goals (not getting hurt, more running, more weight sessions, weight and alcohol), and the Repas file. Propose
 changes to Antoine in the chat. Only after his yes, write `road_rules_<n+1>.json` with the
 whole set of rules and a `note` saying what changed and why.

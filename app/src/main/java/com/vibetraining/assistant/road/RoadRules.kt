@@ -62,6 +62,52 @@ data class LevelCurve(
     val exponent: Double = 1.6,
 )
 
+/** Dinners logged in the Repas app. */
+@Serializable
+data class FoodRules(
+    /** Each dinner cooked at home (any logged dinner not named in [outNames]). */
+    val homeDinner: Int = 5,
+    /** Added to a home dinner with one of these Repas labels (the best one counts). */
+    val labels: Map<String, Int> = mapOf("Végétarien" to 3, "Poisson" to 3),
+    /** Dinner names that mean eating out. */
+    val outNames: List<String> = listOf("Restaurant", "Buffet", "Resto", "Take-out", "Livraison"),
+    /** A week with at most this many meals out, and at least [minLogged] dinners logged, gets [outUnderBonus]. */
+    val outFreePerWeek: Int = 2,
+    val outUnderBonus: Int = 15,
+    val minLogged: Int = 5,
+    /** Points per meal out past [outFreePerWeek] (negative takes points away). */
+    val outOver: Int = -5,
+)
+
+/** Daily drink counts logged in the Repas app. A day not logged counts as nothing, not as zero. */
+@Serializable
+data class DrinkRules(
+    /** Each day logged with no drink. */
+    val dryDay: Int = 5,
+    /** Week total at or under [weekGood], with at least [minLoggedDays] days logged, earns [weekGoodBonus]. */
+    val weekGood: Int = 6,
+    val weekGoodBonus: Int = 20,
+    val minLoggedDays: Int = 5,
+    /** Week total over [weekMax] adds [weekOver] (negative takes points away). */
+    val weekMax: Int = 12,
+    val weekOver: Int = -20,
+    /** A day with more than [heavyDay] drinks adds [heavyDayPoints]. */
+    val heavyDay: Int = 4,
+    val heavyDayPoints: Int = -10,
+)
+
+/** How meals and drinks move Sarge's 0-100 weekly score (points off). Only logged days count. */
+@Serializable
+data class SargeHabits(
+    val drinksOverWeekMax: Int = 8,
+    val perHeavyDay: Int = 4,
+    val heavyDayMax: Int = 8,
+    /** Off when meals out pass outFreePerWeek + 1. */
+    val manyMealsOut: Int = 4,
+    /** Added back (up to 100) for a week at or under drinks.weekGood with enough days logged. */
+    val goodDrinkWeek: Int = 3,
+)
+
 @Serializable
 data class RoadRules(
     val version: Int = 0,
@@ -77,6 +123,9 @@ data class RoadRules(
     val streaks: StreakBonus = StreakBonus(),
     val bossWin: Int = 100,
     val levels: LevelCurve = LevelCurve(),
+    val food: FoodRules = FoodRules(),
+    val drinks: DrinkRules = DrinkRules(),
+    val sargeHabits: SargeHabits = SargeHabits(),
 ) {
     fun pointsFor(level: Int): Int = if (level <= 1) 0 else (levels.base * (level - 1).toDouble().pow(levels.exponent)).roundToInt()
 
