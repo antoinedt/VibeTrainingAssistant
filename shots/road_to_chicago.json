@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "verdicts": [
+    {
+      "n": 1,
+      "monday": "2026-12-21",
+      "grade": "A",
+      "score": 100,
+      "line": "That's how it's done. On plan, legs intact.",
+      "km": 17.0,
+      "plannedKm": 18.0,
+      "runs": 3,
+      "plannedRuns": 3,
+      "gym": 2,
+      "longest": 7.0,
+      "savedAt": 1802250005243
+    },
+    {
+      "n": 2,
+      "monday": "2026-12-28",
+      "grade": "A",
+      "score": 88,
+      "line": "No notes. Well, one: keep it boring like that.",
+      "km": 20.0,
+      "plannedKm": 21.0,
+      "runs": 3,
+      "plannedRuns": 3,
+      "gym": 1,
+      "longest": 8.0,
+      "savedAt": 1802250005243
+    },
+    {
+      "n": 3,
+      "monday": "2027-01-04",
+      "grade": "A",
+      "score": 100,
+      "line": "Textbook week, recruit. 17 km and 2 lifts. Do it again.",
+      "km": 17.0,
+      "plannedKm": 18.0,
+      "runs": 3,
+      "plannedRuns": 3,
+      "gym": 2,
+      "longest": 7.0,
+      "savedAt": 1802250005243
+    },
+    {
+      "n": 4,
+      "monday": "2027-01-11",
+      "grade": "A",
+      "score": 100,
+      "line": "That's how it's done. On plan, legs intact.",
+      "km": 23.0,
+      "plannedKm": 24.0,
+      "runs": 3,
+      "plannedRuns": 3,
+      "gym": 2,
+      "longest": 10.0,
+      "savedAt": 1802250005243
+    },
+    {
+      "n": 5,
+      "monday": "2027-01-18",
+      "grade": "D",
+      "score": 33,
+      "line": "Easy, hotshot. 42 km when the plan said 26. Injured runners don't reach Grant Park.",
+      "km": 42.0,
+      "plannedKm": 26.0,
+      "runs": 4,
+      "plannedRuns": 4,
+      "gym": 1,
+      "longest": 16.0,
+      "savedAt": 1802250005243
+    },
+    {
+      "n": 6,
+      "monday": "2027-01-25",
+      "grade": "A",
+      "score": 100,
+      "line": "Textbook week, recruit. 30 km and 2 lifts. Do it again.",
+      "km": 30.0,
+      "plannedKm": 30.0,
+      "runs": 4,
+      "plannedRuns": 4,
+      "gym": 2,
+      "longest": 12.0,
+      "savedAt": 1802250005243
+    },
+    {
+      "n": 7,
+      "monday": "2027-02-01",
+      "grade": "A",
+      "score": 100,
+      "line": "That's how it's done. On plan, legs intact.",
+      "km": 33.0,
+      "plannedKm": 34.0,
+      "runs": 4,
+      "plannedRuns": 4,
+      "gym": 2,
+      "longest": 13.0,
+      "savedAt": 1802250005243
+    }
+  ],
+  "bosses": [
+    {
+      "level": 3,
+      "key": "storm",
+      "start": "2027-01-12",
+      "from": "2027-01-12",
+      "to": "2027-01-18",
+      "status": "won",
+      "doneOn": "2027-01-15",
+      "target": 0.0,
+      "savedAt": 1
+    },
+    {
+      "level": 5,
+      "key": "spider",
+      "start": "2027-02-10",
+      "from": "2027-02-10",
+      "to": "2027-02-19",
+      "status": "active",
+      "target": 0.0,
+      "savedAt": 1802250005243
+    }
+  ],
+  "unlocks": [
+    {
+      "key": "chaser_calico",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250050840
+    },
+    {
+      "key": "chaser_lantern",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250058733
+    },
+    {
+      "key": "chaser_chrome",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250066392
+    },
+    {
+      "key": "chaser_neonsign",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250074279
+    },
+    {
+      "key": "chaser_cruiser",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250081831
+    },
+    {
+      "key": "chaser_mech",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250089372
+    },
+    {
+      "key": "chaser_oni",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250096853
+    },
+    {
+      "key": "rider_climber",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250104308
+    },
+    {
+      "key": "rider_bleu",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250112225
+    },
+    {
+      "key": "chase_all",
+      "on": "2027-02-10",
+      "seen": true,
+      "savedAt": 1802250119877
+    }
+  ]
+}
