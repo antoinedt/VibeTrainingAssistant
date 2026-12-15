@@ -59,11 +59,8 @@ home; sleep 3; shot 01-home-reveal
 for n in 02 03 04 05 06 07 08 09 10 11 12; do tap "NICE" || break; sleep 1; shot $n-after-nice; done
 shot 13-home
 down; shot 13b-home-2
-adb shell input swipe 540 700 540 1800 400; sleep 1
-tap "points to level"; sleep 4; shot 14-road
-adb shell input keyevent 4; sleep 2
-tap "ARCHIVE"; sleep 2; shot 13c-archive; tap "COMPARE"; sleep 4; shot 13d-compare; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
-tap "points to level"; sleep 4
+sleep 3; tap "ARCHIVE"; sleep 3; shot 13c-archive; tap "COMPARE"; sleep 5; shot 13d-compare
+home; sleep 3; tap "km to Grant Park"; sleep 4
 down; shot 15-road-2; down; shot 16-road-3
 tap "Week 7" && { sleep 1; shot 17-week7-open; }
 tap "Week 6" && { sleep 1; shot 17b-week6-open; }
