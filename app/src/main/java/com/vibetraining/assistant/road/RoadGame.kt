@@ -633,8 +633,8 @@ object RoadGame {
         val past = ordered.filter { it.status != "active" }.map(::view)
 
         // Unlocks
-        var streak = 0; var best = 0
-        settled.sortedBy { it.n }.forEach { if (it.grade == "A" || it.grade == "B") { streak++; best = max(best, streak) } else streak = 0 }
+        var run = 0; var best = 0
+        settled.sortedBy { it.n }.forEach { if (it.grade == "A" || it.grade == "B") { run++; best = max(best, run) } else run = 0 }
         val weekGym = (settled + listOfNotNull(current)).count { it.done.gymDays >= 2 }
         val stats = RoadStats(
             runKm = runs.sumOf { it.km },
