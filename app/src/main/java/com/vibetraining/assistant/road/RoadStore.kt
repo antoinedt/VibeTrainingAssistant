@@ -1,0 +1,127 @@
+package com.vibetraining.assistant.road
+
+import android.content.Context
+import com.vibetraining.assistant.data.ActivityStore
+import com.vibetraining.assistant.data.AppJson
+import com.vibetraining.assistant.data.ChicagoPlan
+import com.vibetraining.assistant.data.ChicagoPlanOverrides
+import com.vibetraining.assistant.data.ChicagoPlanSync
+import com.vibetraining.assistant.data.DriveMirror
+import com.vibetraining.assistant.gym.data.GymRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+
+/**
+ * Road to Chicago state: worked out from the activities, gym sessions and plan, with what
+ * must not change later kept in road_to_chicago.json on the phone and in the
+ * VibeTrainingAssistant Drive folder (merged record by record).
+ */
+object RoadStore {
+    const val FILE = "road_to_chicago.json"
+
+    private val _state = MutableStateFlow(RoadState.empty(ChicagoPlan.state.value.start))
+    val state: StateFlow<RoadState> = _state.asStateFlow()
+
+    private var saved = RoadSave()
+    private var file: File? = null
+    private var appContext: Context? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Synchronized
+    fun init(context: Context) {
+        if (file != null) return
+        appContext = context.applicationContext
+        ActivityStore.init(context)
+        ChicagoPlanSync.init(context)
+        val f = File(context.filesDir, FILE)
+        file = f
+        saved = runCatching { parse(f.readText()) }.getOrDefault(RoadSave())
+    }
+
+    /** Works the state out again from what is on the phone. Saves when something new was settled. */
+    suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
+        init(context)
+        val gym = runCatching {
+            GymRepository(context.applicationContext).loadAllCompletedSessions()
+                .mapNotNull { runCatching { LocalDate.parse(it.date.take(10)) }.getOrNull() }
+        }.getOrDefault(emptyList())
+        val today = LocalDate.now()
+        val (st, newSave) = synchronized(this@RoadStore) {
+            RoadGame.compute(
+                today,
+                ActivityStore.activities.value.values,
+                gym,
+                ChicagoPlan.state.value,
+                ChicagoPlanOverrides.state.value,
+                saved,
+            )
+        }
+        _state.value = st
+        if (newSave != saved) {
+            saved = newSave
+            write()
+            scope.launch { runCatching { push(context) } }
+        }
+    }
+
+    /** Merges the Drive copy in, then works the state out and saves both copies. */
+    suspend fun syncWithDrive(context: Context) = withContext(Dispatchers.IO) {
+        init(context)
+        val remote = DriveMirror.pull(context, FILE)?.let { runCatching { parse(it) }.getOrNull() }
+        if (remote != null) synchronized(this@RoadStore) { saved = merge(saved, remote) }
+        write()
+        refresh(context)
+        push(context)
+    }
+
+    /** Marks surprises as shown, so they don't pop up again. */
+    fun markSeen(context: Context, keys: Collection<String>) {
+        init(context)
+        val now = System.currentTimeMillis()
+        synchronized(this) {
+            saved = saved.copy(unlocks = saved.unlocks.map { if (it.key in keys) it.copy(seen = true, savedAt = now) else it })
+        }
+        _state.value = _state.value.copy(unseen = _state.value.unseen.filter { it.key !in keys })
+        write()
+        scope.launch { runCatching { push(context) } }
+    }
+
+    fun isUnlocked(key: String) = key in _state.value.unlocked
+
+    private fun write() {
+        val text = encode(saved)
+        file?.let { f -> runCatching { f.writeText(text) } }
+    }
+
+    private suspend fun push(context: Context) {
+        DriveMirror.push(context, FILE, encode(saved))
+    }
+
+    internal fun merge(a: RoadSave, b: RoadSave): RoadSave {
+        // A grade, once given, stays: the first one given wins.
+        val v = (a.verdicts + b.verdicts).groupBy { it.n }.map { (_, l) -> l.minByOrNull { it.savedAt }!! }
+        // A boss that was settled wins over one still running; else the first one started.
+        val bs = (a.bosses + b.bosses).groupBy { it.level }.map { (_, l) ->
+            l.filter { it.status != "active" }.minByOrNull { it.savedAt } ?: l.minByOrNull { it.savedAt }!!
+        }
+        val u = (a.unlocks + b.unlocks).groupBy { it.key }.map { (_, l) ->
+            l.minByOrNull { it.on }!!.copy(seen = l.any { it.seen }, savedAt = l.maxOf { it.savedAt })
+        }
+        return RoadSave(
+            verdicts = v.sortedBy { it.n },
+            bosses = bs.sortedBy { it.level },
+            unlocks = u.sortedBy { it.on },
+        )
+    }
+
+    private fun parse(text: String): RoadSave = AppJson.compact.decodeFromString(RoadSave.serializer(), text)
+    private fun encode(s: RoadSave): String = AppJson.pretty.encodeToString(RoadSave.serializer(), s)
+}

@@ -22,6 +22,10 @@ data class BikeSettings(
     val rider: String = BikeRiders.DEFAULT,
     /** True once Strava was authorized with upload rights from this section. */
     val stravaCanWrite: Boolean = false,
+    /** Chosen chaser, or "auto" for the look's own; see [BikeChasers]. Only earned ones are offered. */
+    val chaser: String = BikeChasers.AUTO,
+    /** Coach in the coach-chase looks: "sarge" or an earned one. */
+    val coach: String = "sarge",
 )
 
 object BikeThemes {
@@ -48,11 +52,33 @@ object BikeRiders {
         "champ" to "National champ",
         "sprinter" to "Sprinter",
         "goldbot" to "Gold bot",
+        // Earned on the Road to Chicago; offered only once unlocked.
+        "lakefront" to "Lakefront kit",
+        "climber" to "Polka dot climber",
+        "bleu" to "Montréal bleu",
+        "champion" to "Grant Park gold",
     )
     const val DEFAULT = "redteam"
     /** A saved key from an older build may name a rider that is gone: fall back to the first one. */
     fun valid(key: String?) = if (all.any { it.first == key }) key!! else DEFAULT
     fun label(key: String) = all.firstOrNull { it.first == key }?.second ?: all.first().second
+}
+
+/** Chasers the game can draw (keys match CHASERS in game2.js). Offered only once earned. */
+object BikeChasers {
+    const val AUTO = "auto"
+    val all = listOf(
+        "neko_calico" to "Calico lucky cat",
+        "neko_lantern" to "Lantern cat",
+        "neko_chrome" to "Chrome cat bot",
+        "neko_neon" to "Neon sign cat",
+        "cruiser" to "Hover cruiser",
+        "spider" to "Spider mech",
+        "neko" to "Lucky cat mech",
+        "oni" to "Oni rider",
+        "dragon" to "Neon dragon",
+    )
+    fun label(key: String) = all.firstOrNull { it.first == key }?.second ?: "Look's own chaser"
 }
 
 class BikeSettingsStore(private val context: Context) {
@@ -63,6 +89,8 @@ class BikeSettingsStore(private val context: Context) {
         val THEME = stringPreferencesKey("bike_theme")
         val RIDER = stringPreferencesKey("bike_rider")
         val STRAVA_WRITE = booleanPreferencesKey("strava_can_write")
+        val CHASER = stringPreferencesKey("bike_chaser")
+        val COACH = stringPreferencesKey("bike_coach")
     }
 
     val settings: Flow<BikeSettings> = context.dataStore.data.map { p ->
@@ -73,6 +101,8 @@ class BikeSettingsStore(private val context: Context) {
             theme = p[K.THEME] ?: "chicago",
             rider = BikeRiders.valid(p[K.RIDER]),
             stravaCanWrite = p[K.STRAVA_WRITE] ?: false,
+            chaser = p[K.CHASER] ?: BikeChasers.AUTO,
+            coach = p[K.COACH] ?: "sarge",
         )
     }
 
@@ -83,5 +113,7 @@ class BikeSettingsStore(private val context: Context) {
     suspend fun saveMode(mode: ResistanceMode) = context.dataStore.edit { it[K.MODE] = mode.name }
     suspend fun saveTheme(theme: String) = context.dataStore.edit { it[K.THEME] = theme }
     suspend fun saveRider(rider: String) = context.dataStore.edit { it[K.RIDER] = rider }
+    suspend fun saveChaser(key: String) = context.dataStore.edit { it[K.CHASER] = key }
+    suspend fun saveCoach(key: String) = context.dataStore.edit { it[K.COACH] = key }
     suspend fun saveStravaCanWrite(v: Boolean) = context.dataStore.edit { it[K.STRAVA_WRITE] = v }
 }

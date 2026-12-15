@@ -24,6 +24,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import android.graphics.BitmapFactory
 import com.vibetraining.assistant.bike.data.CustomWorkouts
+import com.vibetraining.assistant.bike.data.BikeChasers
+import com.vibetraining.assistant.road.AssetImage
+import com.vibetraining.assistant.road.BikeUnlocks
+import com.vibetraining.assistant.road.RoadStore
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -108,6 +112,9 @@ fun BikeSetupScreen(
     val garminConnected by BikeDevices.garmin.isConnected.collectAsState(initial = false)
     var showGarmin by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
+    val road by RoadStore.state.collectAsState()
+    val unlocked = road.unlocked
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { RoadStore.refresh(context) } }
 
     val today = remember { LocalDate.now() }
     remember { com.vibetraining.assistant.data.ChicagoPlanSync.init(context); true }
@@ -186,7 +193,8 @@ fun BikeSetupScreen(
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         val themeKey = s?.theme ?: "chicago"
-                        val riderKey = s?.rider ?: BikeRiders.DEFAULT
+                        val look = s?.let { BikeUnlocks.look(it, unlocked) }
+                        val riderKey = look?.rider ?: BikeRiders.DEFAULT
                         Text("Game look", fontWeight = FontWeight.SemiBold)
                         PickerDropdown(
                             options = BikeThemes.all,
@@ -195,10 +203,37 @@ fun BikeSetupScreen(
                         )
                         Text("Rider", fontWeight = FontWeight.SemiBold)
                         PickerDropdown(
-                            options = BikeRiders.all,
+                            options = BikeUnlocks.riders(unlocked),
                             selectedKey = riderKey,
                             onPick = { key -> scope.launch { store.saveRider(key) } },
                         )
+                        val earnedChasers = BikeUnlocks.chasers(unlocked)
+                        if (earnedChasers.isNotEmpty()) {
+                            val everywhere = BikeUnlocks.chaseAll(unlocked)
+                            Text(if (everywhere) "Chaser" else "Neon city chaser", fontWeight = FontWeight.SemiBold)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(Modifier.weight(1f)) {
+                                    PickerDropdown(
+                                        options = listOf(BikeChasers.AUTO to (if (everywhere) "Each look's own" else "Golden lucky cat")) + earnedChasers,
+                                        selectedKey = look?.chaser ?: BikeChasers.AUTO,
+                                        onPick = { key -> scope.launch { store.saveChaser(key) } },
+                                    )
+                                }
+                                AssetImage("game/chasers/${look?.chaser ?: "neko_gold"}.png", 48.dp)
+                            }
+                            if (everywhere && look?.chaser != null) Text(
+                                "${BikeChasers.label(look.chaser)} chases you in every look.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (BikeUnlocks.goldCoach(unlocked)) {
+                            Text("Coach", fontWeight = FontWeight.SemiBold)
+                            PickerDropdown(
+                                options = listOf("sarge" to "Sarge", "sarge_gold" to "Golden Sarge"),
+                                selectedKey = look?.coach ?: "sarge",
+                                onPick = { key -> scope.launch { store.saveCoach(key) } },
+                            )
+                        }
                         ScenePreview(theme = themeKey, rider = riderKey, modifier = Modifier.fillMaxWidth().aspectRatio(256f / 136f))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {

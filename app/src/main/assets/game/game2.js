@@ -2081,7 +2081,15 @@ var RIDERS = [
   { key: 'sprinter', name: 'Sprinter', about: 'Big legs, rainbow-band jersey, gold bike', bike: 'road', head: 'aero', build: 1, bands: true,
     pal: { jersey: '#ffffff', jersey2: '#e0e0e0', accent: '#101010', shorts: '#101010', skin: '#6b4226', skin2: '#4a2c18', helmet: '#101010', helmet2: '#4a4a4a', frame: '#f8c838', frame2: '#a88010', tire: '#000000', rim: '#101010', shoe: '#ffffff' } },
   { key: 'goldbot', name: 'Gold bot', about: 'Gold robot with a blue visor, on a black bike', bike: 'road', head: 'robot',
-    pal: { jersey: '#e8b830', jersey2: '#fff0a0', accent: '#30a0ff', shorts: '#8a6a10', skin: '#c89a20', skin2: '#8a6a10', helmet: '#e8b830', helmet2: '#8a6a10', eye: '#30c8ff', frame: '#1a1a1a', frame2: '#3a3a3a', tire: '#000000', rim: '#3a3a3a', shoe: '#8a6a10' } }
+    pal: { jersey: '#e8b830', jersey2: '#fff0a0', accent: '#30a0ff', shorts: '#8a6a10', skin: '#c89a20', skin2: '#8a6a10', helmet: '#e8b830', helmet2: '#8a6a10', eye: '#30c8ff', frame: '#1a1a1a', frame2: '#3a3a3a', tire: '#000000', rim: '#3a3a3a', shoe: '#8a6a10' } },
+  { key: 'lakefront', name: 'Lakefront kit', about: 'White kit with Chicago flag blue bands and a red star, on a navy bike', bike: 'road', head: 'aero', stripes: true, emblem: true,
+    pal: { jersey: '#ffffff', jersey2: '#41b6e6', accent: '#e4002b', shorts: '#0b1f3a', skin: '#f0c49a', skin2: '#c8906a', helmet: '#e4002b', helmet2: '#8a0018', frame: '#0b1f3a', frame2: '#26466e', tire: '#101010', rim: '#d8d8d8', shoe: '#ffffff' } },
+  { key: 'climber', name: 'Polka dot climber', about: 'White jersey with red dots, light and quick, on a red bike', bike: 'road', head: 'aero', slim: true, dots: true,
+    pal: { jersey: '#ffffff', jersey2: '#f2f2f2', accent: '#e01020', shorts: '#141414', skin: '#ffd5b8', skin2: '#e0a080', helmet: '#ffffff', helmet2: '#c8c8d0', frame: '#e01020', frame2: '#8a0810', tire: '#101010', rim: '#d8d8d8', shoe: '#e01020' } },
+  { key: 'bleu', name: 'Montréal bleu', about: 'Deep blue kit with white bands and a red trim, on a white bike', bike: 'road', head: 'aero', stripes: true, socks: true,
+    pal: { jersey: '#003da5', jersey2: '#ffffff', accent: '#e4002b', shorts: '#001a4a', skin: '#f0c49a', skin2: '#c8906a', helmet: '#003da5', helmet2: '#001a4a', frame: '#ffffff', frame2: '#b0b0b8', tire: '#101010', rim: '#003da5', shoe: '#ffffff', sock: '#ffffff' } },
+  { key: 'champion', name: 'Grant Park gold', about: 'All-gold finisher kit with a red cape, on a gold bike', bike: 'road', head: 'aero', cape: true, emblem: true,
+    pal: { jersey: '#f8c838', jersey2: '#fff0a0', accent: '#e01020', shorts: '#a87810', skin: '#f0c49a', skin2: '#c8906a', helmet: '#f8c838', helmet2: '#a87810', frame: '#f8c838', frame2: '#a87810', tire: '#101010', rim: '#fff0a0', shoe: '#f8c838', cape: '#e01020', cape2: '#8a0810' } },
 ];
 function riderSpec(key) { for (var i = 0; i < RIDERS.length; i++) if (RIDERS[i].key === key) return RIDERS[i]; return RIDERS[0]; }
 var riderColCache = {};
@@ -2641,10 +2649,14 @@ function drawChaserGlow(p, key, x, t, near) {
 var COACHES = [
   { key: 'sarge', name: 'Sarge', about: 'Flat-top drill sergeant in a red tracksuit, with a megaphone',
     skin: '#c8804c', skin2: '#8a4a24', hair: '#2a1a10', top: '#c01020', top2: '#800810', pants: '#c01020', pants2: '#800810', shoe: '#ffffff',
-    trackStripe: '#ffffff', zip: '#ffffff', frame: '#1a1a1e', frame2: '#40444c', look: 'flattop', prop: 'megaphone', tags: true }
+    trackStripe: '#ffffff', zip: '#ffffff', frame: '#1a1a1e', frame2: '#40444c', look: 'flattop', prop: 'megaphone', tags: true },
+  { key: 'sarge_gold', name: 'Golden Sarge', about: 'Sarge in a gold tracksuit with black stripes, same megaphone',
+    skin: '#c8804c', skin2: '#8a4a24', hair: '#2a1a10', top: '#f8c838', top2: '#a87810', pants: '#f8c838', pants2: '#a87810', shoe: '#ffffff',
+    trackStripe: '#101010', zip: '#101010', frame: '#1a1a1e', frame2: '#40444c', look: 'flattop', prop: 'megaphone', tags: true,
+    keep: { top: '#f8c838', top2: '#a87810', pants: '#f8c838', pants2: '#a87810', trackStripe: '#101010', zip: '#101010' } }
 ];
 /* the same coach, dressed for each city: a theme's coachOutfit is laid over the coach's own spec */
-function coachLook(key, th) { var base = coachSpec(key), o = th && th.coachOutfit; if (!o) return base; var r = {}; for (var a in base) r[a] = base[a]; for (var b in o) r[b] = o[b]; return r; }
+function coachLook(key, th) { var base = coachSpec(key), o = th && th.coachOutfit; if (!o) return base; var r = {}; for (var a in base) r[a] = base[a]; for (var b in o) r[b] = o[b]; if (base.keep) for (var c in base.keep) r[c] = base.keep[c]; return r; }
 function coachSpec(key) { for (var i = 0; i < COACHES.length; i++) if (COACHES[i].key === key) return COACHES[i]; return COACHES[0]; }
 function fatWheel(p, cx, cy, r, ang, rim) {
   p.ring(cx, cy, r, '#101010'); p.ring(cx, cy, r - 1, '#101010'); p.ring(cx, cy, r - 2, '#2a2a2a'); p.ring(cx, cy, r - 3, rim);
@@ -2787,7 +2799,7 @@ function Game(ctx, themeKey, opts) {
   this.phase = 0; this.coachPhase = 0; this.lastAnim = null;
   this.scroll = 0; this.cam = 0; this.lastT = null; this.worldRate = 0; this.kx = 0;
   this.riderKey = opts.rider || 'redteam';
-  this.coachKey = opts.coach || 'sarge'; this.chaserKey = opts.chaser || 'neko_gold'; this.chaserSpr = new Sprite(CH_W, CH_H);
+  this.coachKey = opts.coach || 'sarge'; this.chaserKey = opts.chaser || 'neko_gold'; this.chaseAll = !!opts.chaseAll; this.chaserSpr = new Sprite(CH_W, CH_H);
   this.setTheme(themeKey);
 }
 Game.prototype.setRider = function (key) { this.riderKey = key; };
@@ -2953,14 +2965,14 @@ Game.prototype.draw = function (state) {
   var chX = riderX - 40 - gap * 110;
   if (!done && chX > -70) {
     var near = 1 - gap;
-    if (th.chaser === 'coach') {
+    if (th.chaser === 'coach' && !this.chaseAll) {
       this.coachPhase += dt * (1.6 + near * 1.4) * Math.PI * 2;
       var yell = gap < 0.6;
       this.coachBig.clear(); drawCoach2(this.coachBig.p, coachLook(this.coachKey, th), this.coachPhase, yell, t);
       this.coach.shrinkFrom(this.coachBig); this.coach.outline('#000000');
       this.coach.blit(ctx, chX - COACH_PX / 2, G + 10 - COACH_PX);
       if (yell && Math.floor(t * 2) % 3 !== 2) bubble(p, chX + 6, G - COACH_PX - 14, gap < 0.3 ? 'FASTER!' : 'GO!');
-    } else if (th.chaser === 'storm') drawStorm(p, chX, t, near);
+    } else if (th.chaser === 'storm' && !this.chaseAll) drawStorm(p, chX, t, near);
     else {
       var ck = chaserSpec(this.chaserKey).key;
       drawChaserGlow(p, ck, chX, t, near);
@@ -3049,8 +3061,16 @@ function coachCard(ctx, coachKey, state) {
   if (state.yell && state.bubble) bubble(p, Math.round(w / 2 - 22), 2, state.bubble);
 }
 
+/* a still of one chaser on its own 96x80 sprite, for the app's pictures */
+function chaserCard(ctx, key, state) {
+  state = state || {};
+  var spr = new Sprite(CH_W, CH_H);
+  drawChaserSprite(spr.p, chaserSpec(key).key, state.t || 0.3, state.near || 0.6);
+  spr.outline('#000000'); spr.outline(chaserSpec(key).ol || '#fff3c0');
+  spr.blit(ctx, 0, 0);
+}
 root.BikeGame = {
-  W: W, H: H, THEMES: THEMES, RIDERS: RIDERS.map(function (r) { return { key: r.key, name: r.name, about: r.about }; }),
+  W: W, H: H, chaserCard: chaserCard, THEMES: THEMES, RIDERS: RIDERS.map(function (r) { return { key: r.key, name: r.name, about: r.about }; }),
   riderCard: riderCard, coachCard: coachCard,
   COACHES: COACHES.map(function (c) { return { key: c.key, name: c.name, about: c.about }; }),
   CHASERS: CHASERS.map(function (c) { return { key: c.key, name: c.name, about: c.about }; }),
