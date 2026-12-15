@@ -60,7 +60,9 @@ for n in 02 03 04 05 06 07 08 09 10 11 12; do tap "NICE" || break; sleep 1; shot
 shot 13-home
 down; shot 13b-home-2
 sleep 3; tap "ARCHIVE"; sleep 3; shot 13c-archive; tap "COMPARE"; sleep 5; shot 13d-compare
-home; sleep 3; tap "km to Grant Park"; sleep 4
+home; sleep 3; tap "2857 points"; sleep 4; shot 14a-road-from-points
+adb shell input keyevent 4; sleep 3; shot 14b-back-home
+tap "of 1380 km to Grant Park"; sleep 4; shot 14-road
 down; shot 15-road-2; down; shot 16-road-3
 tap "Week 7" && { sleep 1; shot 17-week7-open; }
 tap "Week 6" && { sleep 1; shot 17b-week6-open; }
