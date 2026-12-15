@@ -619,7 +619,7 @@ class DriveService(private val context: Context) {
             val f = folder?.let { find("name = 'repas-donnees.json' and '${it.id}' in parents and trashed = false").firstOrNull() }
                 ?: find("name = 'repas-donnees.json' and trashed = false").firstOrNull()
                 ?: return@runCatching null
-            cachedDownload(drive, f)
+            cachedDownload(drive, DriveFile(f.id, f.name, f.modifiedTime?.toStringRfc3339()))
         }
     }
 
