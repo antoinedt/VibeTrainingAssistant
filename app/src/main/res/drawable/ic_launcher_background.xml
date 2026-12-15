@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vibe launcher icon (headband kid, pixel art). Generated, one path per colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#8ECDF0"
+        android:pathData="M0,0h108v78h-108z" />
+    <path
+        android:fillColor="#F4F8FB"
+        android:pathData="M0,78h108v2h-108z" />
+    <path
+        android:fillColor="#0D1B2A"
+        android:pathData="M0,80h108v28h-108z" />
+</vector>
