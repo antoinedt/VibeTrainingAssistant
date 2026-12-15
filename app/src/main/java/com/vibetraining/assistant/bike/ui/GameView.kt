@@ -41,6 +41,9 @@ fun GameView(
     cadence: Int,
     running: Boolean,
     modifier: Modifier = Modifier,
+    chaser: String? = null,
+    coach: String = "sarge",
+    chaseAll: Boolean = false,
 ) {
     var ready by remember { mutableStateOf(false) }
     var web by remember { mutableStateOf<WebView?>(null) }
@@ -74,8 +77,12 @@ fun GameView(
     val stepsJson = remember(steps) {
         JSONArray().apply { steps.forEach { put(JSONObject().put("kind", it.kind).put("seconds", it.seconds)) } }.toString()
     }
-    LaunchedEffect(ready, theme, rider, stepsJson) {
-        if (ready) web?.evaluateJavascript("vibe.init(${JSONObject.quote(theme)}, $stepsJson, ${JSONObject.quote(rider)})", null)
+    LaunchedEffect(ready, theme, rider, stepsJson, chaser, coach, chaseAll) {
+        if (!ready) return@LaunchedEffect
+        val chaserJs = chaser?.let { JSONObject.quote(it) } ?: "null"
+        web?.evaluateJavascript(
+            "vibe.init(${JSONObject.quote(theme)}, $stepsJson, ${JSONObject.quote(rider)}, $chaserJs, ${JSONObject.quote(coach)}, $chaseAll)", null,
+        )
     }
     LaunchedEffect(ready, elapsedMillis, chaserGap, underTarget, cadence, running) {
         if (!ready) return@LaunchedEffect

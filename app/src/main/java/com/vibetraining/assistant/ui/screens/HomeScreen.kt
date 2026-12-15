@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vibetraining.assistant.data.PreferencesManager
+import com.vibetraining.assistant.road.RoadHomeCard
 import com.vibetraining.assistant.ui.theme.FlagStripes
 import com.vibetraining.assistant.ui.theme.Lake
 
@@ -36,6 +37,7 @@ fun HomeScreen(
     onGym: () -> Unit,
     onArchive: () -> Unit,
     onBike: () -> Unit,
+    onRoad: () -> Unit,
     onSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -89,6 +91,8 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            RoadHomeCard(onClick = onRoad)
 
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -1,5 +1,8 @@
 package com.vibetraining.assistant.bike.ui
 
+import com.vibetraining.assistant.road.BikeUnlocks
+import com.vibetraining.assistant.road.GameLook
+import com.vibetraining.assistant.road.RoadStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +34,7 @@ fun BikeSection(onBack: () -> Unit) {
     var engine by remember { mutableStateOf<IndoorRideEngine?>(null) }
     var theme by remember { mutableStateOf("chicago") }
     var rider by remember { mutableStateOf(BikeRiders.DEFAULT) }
+    var look by remember { mutableStateOf<GameLook?>(null) }
     var steps by remember { mutableStateOf(emptyList<GameStep>()) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<Workout?>(null) }
@@ -47,8 +51,10 @@ fun BikeSection(onBack: () -> Unit) {
                 st.seconds,
             )
         }
-        theme = s.theme
-        rider = s.rider
+        val l = BikeUnlocks.look(s, RoadStore.state.value.unlocked)
+        look = l
+        theme = l.theme
+        rider = l.rider
         engine = IndoorRideEngine(
             workout = w,
             trainer = BikeDevices.trainer,
@@ -90,7 +96,7 @@ fun BikeSection(onBack: () -> Unit) {
                 onSaved = { saved -> selectedId = saved.id; detail = null; page = Page.Setup },
             )
         } ?: run { page = Page.Setup }
-        Page.Ride -> engine?.let { BikeRideScreen(it, theme, rider, steps) { page = Page.Summary } } ?: run { page = Page.Setup }
+        Page.Ride -> engine?.let { BikeRideScreen(it, theme, rider, steps, look?.chaser, look?.coach ?: "sarge", look?.chaseAll == true) { page = Page.Summary } } ?: run { page = Page.Setup }
         Page.Summary -> engine?.let {
             BikeSummaryScreen(it) { it.discard(); engine = null; page = Page.Setup }
         } ?: run { page = Page.Setup }

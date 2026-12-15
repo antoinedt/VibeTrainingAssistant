@@ -1,0 +1,633 @@
+package com.vibetraining.assistant.road
+
+import com.vibetraining.assistant.data.CActivity
+import com.vibetraining.assistant.data.ChicagoPlan
+import com.vibetraining.assistant.data.ChicagoPlanData
+import com.vibetraining.assistant.data.ChicagoPlanOverrides
+import com.vibetraining.assistant.data.ChicagoOverrides
+import com.vibetraining.assistant.data.PlannedItem
+import kotlinx.serialization.Serializable
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/*
+ * Road to Chicago: the game layer over the Chicago plan.
+ *
+ *  - Map: run km (from Dec 21, the plan's start) move a runner along the road from
+ *    Montréal to Grant Park, 1,380 km. Each settled week's km count times Sarge's pace
+ *    for that week (A 1.2, B 1.0, C 0.85, D 0.7); the week in progress counts at 1.0.
+ *  - Sarge's verdict: every plan week gets a grade once it is over (settled on the
+ *    Tuesday, so Monday's Strava sync is in). It rewards what Antoine asked for: no
+ *    injury (no big jumps, long run not past the plan), running the planned km, and
+ *    two weight sessions.
+ *  - Levels: XP = map km + 5 per gym day + 30 per boss beaten. Level L starts at
+ *    12 x (L-1)^2 XP. A boss shows up at levels 3, 5, 7, ... one at a time.
+ *  - Unlocks for the indoor bike, earned by run and gym targets, never listed in the
+ *    app before they are earned.
+ *
+ * Everything is worked out again from the activities, the gym sessions and the plan;
+ * only what must not change later (settled grades, boss start dates and results,
+ * unlocks earned) is kept, in road_to_chicago.json.
+ */
+
+data class RouteStop(val name: String, val km: Double, val lat: Double, val lon: Double, val major: Boolean = false)
+
+object Route {
+    /** Road distances along the 401 and I-94, rounded. */
+    val stops = listOf(
+        RouteStop("Montréal", 0.0, 45.50, -73.57, true),
+        RouteStop("Cornwall", 110.0, 45.02, -74.73),
+        RouteStop("Kingston", 290.0, 44.23, -76.49, true),
+        RouteStop("Belleville", 370.0, 44.16, -77.38),
+        RouteStop("Toronto", 550.0, 43.65, -79.38, true),
+        RouteStop("London", 740.0, 42.98, -81.25),
+        RouteStop("Detroit", 935.0, 42.33, -83.05, true),
+        RouteStop("Ann Arbor", 1005.0, 42.28, -83.74),
+        RouteStop("Kalamazoo", 1155.0, 42.29, -85.59),
+        RouteStop("Michigan City", 1290.0, 41.71, -86.90),
+        RouteStop("Gary", 1335.0, 41.59, -87.35),
+        RouteStop("Grant Park", 1380.0, 41.876, -87.62, true),
+    )
+    val TOTAL: Double = stops.last().km
+
+    /** Latitude and longitude of the runner after [km]. */
+    fun pointAt(km: Double): Pair<Double, Double> {
+        val k = km.coerceIn(0.0, TOTAL)
+        val i = stops.indexOfLast { it.km <= k }.coerceAtMost(stops.size - 2)
+        val a = stops[i]; val b = stops[i + 1]
+        val f = if (b.km > a.km) (k - a.km) / (b.km - a.km) else 0.0
+        return (a.lat + (b.lat - a.lat) * f) to (a.lon + (b.lon - a.lon) * f)
+    }
+
+    fun nextStop(km: Double): RouteStop? = stops.firstOrNull { it.km > km + 0.01 }
+    fun lastStop(km: Double): RouteStop = stops.last { it.km <= km + 0.01 }
+}
+
+/* ---------------------------------------------------------------- grades */
+
+object Grade {
+    fun of(score: Int) = when {
+        score >= 88 -> "A"
+        score >= 72 -> "B"
+        score >= 55 -> "C"
+        else -> "D"
+    }
+    fun pace(grade: String) = when (grade) {
+        "A" -> 1.2
+        "B" -> 1.0
+        "C" -> 0.85
+        else -> 0.7
+    }
+    fun paceLabel(grade: String) = when (grade) {
+        "A" -> "×1.2 pace"
+        "B" -> "×1.0 pace"
+        "C" -> "×0.85 pace"
+        else -> "×0.7 pace"
+    }
+}
+
+/** What the plan asked for in one Monday-to-Sunday week. */
+data class WeekTarget(val km: Double, val runs: Int, val longKm: Double, val fromPlan: Boolean)
+
+/** What was done in one week. */
+data class WeekDone(val km: Double, val runs: Int, val longest: Double, val gymDays: Int)
+
+data class WeekVerdict(
+    val n: Int,
+    val monday: LocalDate,
+    val target: WeekTarget,
+    val done: WeekDone,
+    val grade: String,
+    val score: Int,
+    val line: String,
+    /** False for the week in progress and for a week not yet graded (graded on its Tuesday). */
+    val settled: Boolean,
+)
+
+@Serializable
+data class SavedVerdict(
+    val n: Int,
+    val monday: String,
+    val grade: String,
+    val score: Int,
+    val line: String,
+    val km: Double,
+    val plannedKm: Double,
+    val runs: Int,
+    val plannedRuns: Int,
+    val gym: Int,
+    val longest: Double = 0.0,
+    val savedAt: Long = 0,
+)
+
+/* ---------------------------------------------------------------- bosses */
+
+/** How a boss is beaten. A window either runs [days] from the day it shows up, or covers whole plan weeks. */
+data class BossDef(
+    val key: String,
+    val name: String,
+    val art: String,
+    val task: String,
+    val days: Int = 0,
+    val planWeeks: Int = 0,
+)
+
+object Bosses {
+    val all = listOf(
+        BossDef("storm", "The Thundercloud", "boss_storm", "Run 3 times in 7 days, whatever the weather.", days = 7),
+        BossDef("spider", "Spider mech", "boss_spider", "Lift 3 times in 10 days.", days = 10),
+        BossDef("sarge", "Sarge's ladder", "boss_sarge", "Run every planned run of one plan week, within 10% of its planned km.", planWeeks = 1),
+        BossDef("cruiser", "Hover cruiser", "boss_cruiser", "One steady run as long as the longest run the plan has in the next 10 days.", days = 10),
+        BossDef("oni", "Oni rider", "boss_oni", "Two plan weeks in a row: at least 90% of the planned km and two lifts each.", planWeeks = 2),
+        BossDef("dragon", "Neon dragon", "boss_dragon", "Earn an A from Sarge for one plan week.", planWeeks = 1),
+    )
+    fun levelsFrom(level: Int): List<Int> = (3..level step 2).toList()
+    fun forLevel(level: Int): BossDef = all[((level - 3) / 2) % all.size]
+    fun rematch(level: Int) = (level - 3) / 2 >= all.size
+}
+
+@Serializable
+data class SavedBoss(
+    val level: Int,
+    val key: String,
+    /** The day it showed up. */
+    val start: String,
+    /** First and last day that count. */
+    val from: String,
+    val to: String,
+    /** "active", "won" or "escaped". */
+    val status: String = "active",
+    val doneOn: String? = null,
+    /** Target km for the cruiser, fixed when it shows up. */
+    val target: Double = 0.0,
+    val savedAt: Long = 0,
+)
+
+data class BossView(
+    val def: BossDef,
+    val level: Int,
+    val rematch: Boolean,
+    val from: LocalDate,
+    val to: LocalDate,
+    val status: String,
+    val progress: Double,
+    val progressText: String,
+    val task: String,
+)
+
+/* ---------------------------------------------------------------- unlocks */
+
+object UnlockKind {
+    const val CHASER = "chaser"
+    const val RIDER = "rider"
+    const val COACH = "coach"
+    const val FEATURE = "feature"
+}
+
+/** An indoor bike reward. Never shown before it is earned. */
+data class UnlockDef(
+    val key: String,
+    val kind: String,
+    /** The game's key for it (chaser, rider or coach key). */
+    val item: String,
+    val name: String,
+    val big: Boolean,
+    /** Shown when it is earned: what it is and what earned it. */
+    val reveal: String,
+    val earned: (RoadStats) -> Boolean,
+)
+
+data class RoadStats(
+    val runKm: Double,
+    val runCount: Int,
+    val gymDays: Int,
+    val twoLiftWeeks: Int,
+    val gradeA: Int,
+    val bPlusStreak: Int,
+    val longestRun: Double,
+    val hillyRun: Boolean,
+    val nightRun: Boolean,
+    val mapKm: Double,
+    val bossesWon: Int,
+)
+
+object Unlocks {
+    const val CHASE_ALL = "chase_all"
+
+    val all = listOf(
+        UnlockDef("chaser_calico", UnlockKind.CHASER, "neko_calico", "Calico lucky cat", false,
+            "Your first week with two lifts. A calico lucky cat can now chase you in Neon city.") { it.twoLiftWeeks >= 1 },
+        UnlockDef("chaser_lantern", UnlockKind.CHASER, "neko_lantern", "Lantern cat", false,
+            "25 runs logged. The lantern cat lights up Neon city behind you.") { it.runCount >= 25 },
+        UnlockDef("chaser_chrome", UnlockKind.CHASER, "neko_chrome", "Chrome cat bot", false,
+            "10 gym sessions. The chrome cat bot is on your tail in Neon city.") { it.gymDays >= 10 },
+        UnlockDef("chaser_neonsign", UnlockKind.CHASER, "neko_neon", "Neon sign cat", false,
+            "A run in the dark. The neon sign cat came to life for it.") { it.nightRun },
+        UnlockDef("chaser_cruiser", UnlockKind.CHASER, "cruiser", "Hover cruiser", false,
+            "150 km run. The hover cruiser now patrols Neon city.") { it.runKm >= 150 },
+        UnlockDef("chaser_spider", UnlockKind.CHASER, "spider", "Spider mech", false,
+            "20 gym sessions. The spider mech is yours to outrun.") { it.gymDays >= 20 },
+        UnlockDef("chaser_mech", UnlockKind.CHASER, "neko", "Lucky cat mech", false,
+            "Your first A from Sarge. The lucky cat mech rolls out.") { it.gradeA >= 1 },
+        UnlockDef("chaser_oni", UnlockKind.CHASER, "oni", "Oni rider", false,
+            "A 16 km run. The oni rider wants a race.") { it.longestRun >= 16.0 },
+        UnlockDef("rider_lakefront", UnlockKind.RIDER, "lakefront", "Lakefront kit", false,
+            "You ran your way to Toronto. A Lakefront kit in Chicago flag colours is waiting.") { it.mapKm >= 550.0 },
+        UnlockDef("rider_climber", UnlockKind.RIDER, "climber", "Polka dot climber", false,
+            "A run with 150 m of climbing. The polka dot jersey is yours.") { it.hillyRun },
+        UnlockDef("rider_bleu", UnlockKind.RIDER, "bleu", "Montréal bleu", false,
+            "Four weeks in a row graded B or better. Montréal bleu kit unlocked.") { it.bPlusStreak >= 4 },
+        UnlockDef(CHASE_ALL, UnlockKind.FEATURE, "", "A chaser in every look", true,
+            "First boss beaten. Pick your chaser in the bike setup and it now hunts you in every look, not only Neon city.") { it.bossesWon >= 1 },
+        UnlockDef("coach_gold", UnlockKind.COACH, "sarge_gold", "Golden Sarge", true,
+            "Eight weeks with two lifts. Sarge got a gold tracksuit, in every city.") { it.twoLiftWeeks >= 8 },
+        UnlockDef("chaser_dragon", UnlockKind.CHASER, "dragon", "Neon dragon", true,
+            "You crossed into Detroit. The neon dragon now flies after you.") { it.mapKm >= 935.0 },
+        UnlockDef("rider_champion", UnlockKind.RIDER, "champion", "Grant Park gold", true,
+            "You reached Grant Park. The all-gold finisher kit, cape included.") { it.mapKm >= Route.TOTAL },
+    )
+
+    fun byKey(key: String) = all.firstOrNull { it.key == key }
+
+    /** Game keys of the riders that have to be earned. */
+    val lockedRiders: Set<String> = all.filter { it.kind == UnlockKind.RIDER }.map { it.item }.toSet()
+}
+
+@Serializable
+data class SavedUnlock(val key: String, val on: String, val seen: Boolean = false, val savedAt: Long = 0)
+
+/* ---------------------------------------------------------------- the whole state */
+
+@Serializable
+data class RoadSave(
+    val version: Int = 1,
+    val verdicts: List<SavedVerdict> = emptyList(),
+    val bosses: List<SavedBoss> = emptyList(),
+    val unlocks: List<SavedUnlock> = emptyList(),
+)
+
+data class RoadState(
+    val start: LocalDate,
+    val started: Boolean,
+    val mapKm: Double,
+    /** Map km still provisional: this week's run km, counted at 1.0 until Sarge grades it. */
+    val provisionalKm: Double,
+    val xp: Int,
+    val level: Int,
+    val levelFloor: Int,
+    val levelNext: Int,
+    val current: WeekVerdict?,
+    /** Weeks graded or waiting for their grade, newest first. */
+    val weeks: List<WeekVerdict>,
+    val boss: BossView?,
+    val pastBosses: List<BossView>,
+    val unlocked: Set<String>,
+    val unseen: List<UnlockDef>,
+) {
+    val arrived: Boolean get() = mapKm >= Route.TOTAL
+    val laps: Int get() = if (arrived) floor((mapKm - Route.TOTAL) / 42.195).toInt() else 0
+
+    companion object {
+        fun empty(start: LocalDate) = RoadState(
+            start, false, 0.0, 0.0, 0, 1, 0, 12, null, emptyList(), null, emptyList(), emptySet(), emptyList(),
+        )
+    }
+}
+
+object RoadGame {
+    private val KM = Regex("""(\d+(?:[.,]\d+)?)\s*km""", RegexOption.IGNORE_CASE)
+
+    fun levelFor(xp: Int): Int = floor(sqrt(max(0, xp) / 12.0)).toInt() + 1
+    fun xpFor(level: Int): Int = 12 * (level - 1) * (level - 1)
+
+    private fun kmIn(item: PlannedItem): Double? =
+        KM.find(item.title + " " + item.detail)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
+
+    /** What the plan has for the week starting [monday], or a fallback from the last weeks done after the plan ends. */
+    fun target(
+        monday: LocalDate,
+        plan: ChicagoPlanData,
+        overrides: ChicagoOverrides,
+        recentKm: List<Double>,
+        recentLongest: Double,
+    ): WeekTarget {
+        val items = (0..6).flatMap { ChicagoPlanOverrides.dayPlan(monday.plusDays(it.toLong()), overrides, plan) }
+        val runs = items.filter { it.kind == PlannedItem.RUN }
+        val week = plan.weeks.firstOrNull { !monday.isBefore(it.start) && !monday.isAfter(it.end) }
+        if (runs.isEmpty() && week == null) {
+            val avg = if (recentKm.isEmpty()) 20.0 else recentKm.average()
+            return WeekTarget(max(15.0, avg), 4, max(10.0, recentLongest), false)
+        }
+        val parsed = runs.map { kmIn(it) }
+        val km = if (runs.isNotEmpty() && parsed.all { it != null }) parsed.sumOf { it!! } else week?.km ?: parsed.sumOf { it ?: 0.0 }
+        val long = parsed.filterNotNull().maxOrNull() ?: week?.longKm ?: 0.0
+        return WeekTarget(km, runs.size, max(long, week?.longKm ?: 0.0).takeIf { it > 0 } ?: long, true)
+    }
+
+    fun done(monday: LocalDate, runs: List<CActivity>, gymDays: Set<LocalDate>, upTo: LocalDate? = null): WeekDone {
+        val end = monday.plusDays(6).let { if (upTo != null && upTo.isBefore(it)) upTo else it }
+        val r = runs.filter { !it.date.isBefore(monday) && !it.date.isAfter(end) }
+        val g = gymDays.count { !it.isBefore(monday) && !it.isAfter(end) }
+        return WeekDone(r.sumOf { it.km }, r.size, r.maxOfOrNull { it.km } ?: 0.0, g)
+    }
+
+    fun score(t: WeekTarget, d: WeekDone, prevKm: Double?): Int {
+        val ratio = if (t.km > 0) d.km / t.km else 1.0
+        // Short of the plan costs more the further short it is; over it costs fast (not getting hurt comes first).
+        val volume = when {
+            t.km <= 0 -> 45.0
+            ratio < 0.9 -> 45.0 * (ratio / 0.9) * (ratio / 0.9)
+            ratio <= 1.1 -> 45.0
+            else -> max(0.0, 45.0 - (ratio - 1.1) * 165.0)
+        }
+        val runs = if (t.runs <= 0) 15.0 else 15.0 * min(d.runs, t.runs) / t.runs
+        val lifts = 25.0 * min(d.gymDays, 2) / 2.0
+        var care = 15.0
+        if (t.longKm > 0 && d.longest > t.longKm * 1.15 + 1.0) care -= 10
+        if (prevKm != null && prevKm >= 10 && d.km > prevKm * 1.2 && d.km > t.km * 1.1) care -= 10
+        return (volume + runs + lifts + max(0.0, care)).roundToInt().coerceIn(0, 100)
+    }
+
+    /** Sarge's one line on a week, in his voice, from what stood out. */
+    fun sargeLine(n: Int, grade: String, t: WeekTarget, d: WeekDone, prevKm: Double?): String {
+        fun k(v: Double) = if (v >= 10) v.roundToInt().toString() else String.format(java.util.Locale.US, "%.1f", v)
+        fun pick(vararg s: String) = s[Math.floorMod(n, s.size)]
+        val ratio = if (t.km > 0) d.km / t.km else 1.0
+        val tooLong = t.longKm > 0 && d.longest > t.longKm * 1.15 + 1.0
+        val jumped = prevKm != null && prevKm >= 10 && d.km > prevKm * 1.2 && d.km > t.km * 1.1
+        if (d.runs == 0 && d.gymDays == 0) return pick(
+            "Nothing logged. If you were sick, rest up. If not, I'll see you Monday.",
+            "Empty week, recruit. The road to Chicago doesn't run itself.",
+        )
+        return when {
+            ratio > 1.2 || jumped -> pick(
+                "Too much, too soon. ${k(d.km)} km against ${k(t.km)} planned. Rest is training too.",
+                "Easy, hotshot. ${k(d.km)} km when the plan said ${k(t.km)}. Injured runners don't reach Grant Park.",
+            )
+            tooLong -> pick(
+                "That ${k(d.longest)} km run was longer than the plan. Don't get hurt on my watch.",
+                "Long run went past the plan. Keep it at ${k(t.longKm)} and you'll get there in one piece.",
+            )
+            grade == "A" -> pick(
+                "Textbook week, recruit. ${k(d.km)} km and ${d.gymDays} lifts. Do it again.",
+                "That's how it's done. On plan, legs intact.",
+                "No notes. Well, one: keep it boring like that.",
+            )
+            d.gymDays == 0 && ratio >= 0.9 -> pick(
+                "Good running. Where were the weights? Two sessions, recruit.",
+                "Legs did the work, the gym saw nothing. Two lifts next week.",
+            )
+            d.gymDays == 1 && ratio >= 0.9 -> pick(
+                "One lift. I asked for two. Running was right on.",
+                "Nice running, half the lifting. Get the second session in.",
+            )
+            t.runs > 0 && d.runs < t.runs && ratio >= 0.75 -> pick(
+                "You missed a run. The plan had ${t.runs}, you did ${d.runs}.",
+                "${d.runs} of ${t.runs} runs. Close isn't on the plan, recruit.",
+            )
+            ratio < 0.6 -> pick(
+                "${k(d.km)} of ${k(t.km)} km. If something hurts, tell the plan. If not, get out there.",
+                "Light week: ${k(d.km)} km of ${k(t.km)}. Chicago is still 42.2 km long.",
+            )
+            ratio < 0.9 -> pick(
+                "Solid, but you left ${k(t.km - d.km)} km on the road.",
+                "Almost. ${k(d.km)} of ${k(t.km)} km. Finish the job next week.",
+            )
+            else -> pick(
+                "Decent week. Tighten it up and it's an A.",
+                "Good work. Nothing fancy, just the plan. Keep stacking.",
+            )
+        }
+    }
+
+    /**
+     * Works the whole state out. [saved] holds what must not change; the result's
+     * second value is the new save (with weeks newly graded, bosses started or ended,
+     * unlocks newly earned).
+     */
+    fun compute(
+        today: LocalDate,
+        activities: Collection<CActivity>,
+        gymSessionDates: Collection<LocalDate>,
+        plan: ChicagoPlanData,
+        overrides: ChicagoOverrides,
+        saved: RoadSave,
+        now: Long = System.currentTimeMillis(),
+    ): Pair<RoadState, RoadSave> {
+        val start = plan.start.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val runs = activities.filter { it.isRun && it.km >= 1.0 && !it.date.isBefore(start) && !it.date.isAfter(today) }
+        val gymDays = (gymSessionDates + activities.filter { it.isStrength }.map { it.date })
+            .filter { !it.isBefore(start) && !it.isAfter(today) }.toSet()
+        if (today.isBefore(start)) return RoadState.empty(start) to saved
+
+        val savedV = saved.verdicts.associateBy { it.n }.toMutableMap()
+        val thisMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val weekCount = ChronoUnit.WEEKS.between(start, thisMonday).toInt() + 1
+        val weeks = mutableListOf<WeekVerdict>()
+        var mapKm = 0.0
+        var provisional = 0.0
+        var current: WeekVerdict? = null
+        val recentKm = ArrayDeque<Double>()
+        var recentLongest = 0.0
+        var prevKm: Double? = null
+        for (n in 1..weekCount) {
+            val monday = start.plusWeeks((n - 1).toLong())
+            val target = target(monday, plan, overrides, recentKm.toList(), recentLongest)
+            val isCurrent = monday == thisMonday
+            val done = done(monday, runs, gymDays, if (isCurrent) today else null)
+            val gradeDay = monday.plusDays(8) // the Tuesday after
+            val sv = savedV[n]
+            val verdict = when {
+                sv != null -> WeekVerdict(n, monday, WeekTarget(sv.plannedKm, sv.plannedRuns, target.longKm, target.fromPlan),
+                    WeekDone(sv.km, sv.runs, sv.longest, sv.gym), sv.grade, sv.score, sv.line, true)
+                else -> {
+                    val s = score(target, done, prevKm)
+                    val g = Grade.of(s)
+                    val v = WeekVerdict(n, monday, target, done, g, s, sargeLine(n, g, target, done, prevKm), !today.isBefore(gradeDay))
+                    if (v.settled) savedV[n] = SavedVerdict(n, monday.toString(), g, s, v.line, round1(done.km), round1(target.km),
+                        done.runs, target.runs, done.gymDays, round1(done.longest), now)
+                    v
+                }
+            }
+            if (verdict.settled) mapKm += verdict.done.km * Grade.pace(verdict.grade)
+            else { mapKm += verdict.done.km; provisional += verdict.done.km }
+            if (isCurrent) current = verdict else weeks += verdict
+            recentKm.addLast(verdict.done.km); if (recentKm.size > 4) recentKm.removeFirst()
+            recentLongest = max(recentLongest, verdict.done.longest)
+            prevKm = verdict.done.km
+        }
+        val settled = weeks.filter { it.settled }
+
+        // Bosses, one at a time, in level order.
+        val bosses = saved.bosses.associateBy { it.level }.toMutableMap()
+        fun xpNow(): Int {
+            val won = bosses.values.count { it.status == "won" }
+            return (mapKm + 5 * gymDays.size + 30 * won).roundToInt()
+        }
+        val weekFn = { monday: LocalDate ->
+            Triple(target(monday, plan, overrides, emptyList(), recentLongest), done(monday, runs, gymDays, today), monday)
+        }
+        var changed = true
+        while (changed) {
+            changed = false
+            // settle the active one
+            bosses.values.filter { it.status == "active" }.forEach { b ->
+                val ev = evaluate(b, today, runs, gymDays, weekFn, settled + listOfNotNull(current))
+                if (ev.won) { bosses[b.level] = b.copy(status = "won", doneOn = ev.on.toString(), savedAt = now); changed = true }
+                // A day of grace after the window, for a run that syncs late.
+                else if (today.isAfter(LocalDate.parse(b.to).plusDays(1))) { bosses[b.level] = b.copy(status = "escaped", doneOn = b.to, savedAt = now); changed = true }
+            }
+            if (bosses.values.none { it.status == "active" }) {
+                val level = levelFor(xpNow())
+                val nextLevel = Bosses.levelsFrom(level).firstOrNull { it !in bosses }
+                if (nextLevel != null) {
+                    val def = Bosses.forLevel(nextLevel)
+                    val (from, to) = if (def.planWeeks > 0) {
+                        val m = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))
+                        m to m.plusWeeks(def.planWeeks.toLong()).minusDays(1)
+                    } else today to today.plusDays(def.days.toLong() - 1)
+                    val tgt = if (def.key == "cruiser") {
+                        val planned = (0 until def.days).flatMap { ChicagoPlanOverrides.dayPlan(from.plusDays(it.toLong()), overrides, plan) }
+                            .filter { it.kind == PlannedItem.RUN }.mapNotNull { kmIn(it) }.maxOrNull()
+                        max(8.0, planned ?: recentLongest).roundToInt().toDouble()
+                    } else 0.0
+                    bosses[nextLevel] = SavedBoss(nextLevel, def.key, today.toString(), from.toString(), to.toString(), target = tgt, savedAt = now)
+                    changed = true
+                }
+            }
+        }
+        val xp = xpNow()
+        val level = levelFor(xp)
+
+        fun view(b: SavedBoss): BossView {
+            val def = Bosses.all.firstOrNull { it.key == b.key } ?: Bosses.all.first()
+            val ev = evaluate(b, today, runs, gymDays, weekFn, settled + listOfNotNull(current))
+            val task = if (def.key == "cruiser") "One steady run of ${b.target.roundToInt()} km or more. That's the longest run your plan has in these 10 days." else def.task
+            return BossView(def, b.level, Bosses.rematch(b.level), LocalDate.parse(b.from), LocalDate.parse(b.to), b.status,
+                if (b.status == "won") 1.0 else ev.progress, ev.text, task)
+        }
+        val ordered = bosses.values.sortedByDescending { it.level }
+        val boss = ordered.firstOrNull { it.status == "active" }?.let(::view)
+        val past = ordered.filter { it.status != "active" }.map(::view)
+
+        // Unlocks
+        var streak = 0; var best = 0
+        settled.sortedBy { it.n }.forEach { if (it.grade == "A" || it.grade == "B") { streak++; best = max(best, streak) } else streak = 0 }
+        val weekGym = (settled + listOfNotNull(current)).count { it.done.gymDays >= 2 }
+        val stats = RoadStats(
+            runKm = runs.sumOf { it.km },
+            runCount = runs.size,
+            gymDays = gymDays.size,
+            twoLiftWeeks = weekGym,
+            gradeA = settled.count { it.grade == "A" },
+            bPlusStreak = best,
+            longestRun = runs.maxOfOrNull { it.km } ?: 0.0,
+            hillyRun = runs.any { it.elevM >= 150.0 },
+            nightRun = runs.any { startHour(it.start)?.let { h -> h < 6.5 || h >= 20.5 } == true },
+            mapKm = mapKm,
+            bossesWon = bosses.values.count { it.status == "won" },
+        )
+        val unlocks = saved.unlocks.associateBy { it.key }.toMutableMap()
+        Unlocks.all.forEach { u -> if (u.key !in unlocks && u.earned(stats)) unlocks[u.key] = SavedUnlock(u.key, today.toString(), false, now) }
+
+        val state = RoadState(
+            start = start,
+            started = true,
+            mapKm = mapKm,
+            provisionalKm = provisional,
+            xp = xp,
+            level = level,
+            levelFloor = xpFor(level),
+            levelNext = xpFor(level + 1),
+            current = current,
+            weeks = weeks.sortedByDescending { it.n },
+            boss = boss,
+            pastBosses = past,
+            unlocked = unlocks.keys,
+            unseen = unlocks.values.filter { !it.seen }.sortedBy { it.on }.mapNotNull { Unlocks.byKey(it.key) },
+        )
+        val save = RoadSave(
+            verdicts = savedV.values.sortedBy { it.n },
+            bosses = bosses.values.sortedBy { it.level },
+            unlocks = unlocks.values.sortedBy { it.on },
+        )
+        return state to save
+    }
+
+    private class Eval(val won: Boolean, val on: LocalDate, val progress: Double, val text: String)
+
+    private fun evaluate(
+        b: SavedBoss,
+        today: LocalDate,
+        runs: List<CActivity>,
+        gymDays: Set<LocalDate>,
+        weekFn: (LocalDate) -> Triple<WeekTarget, WeekDone, LocalDate>,
+        graded: List<WeekVerdict>,
+    ): Eval {
+        val from = LocalDate.parse(b.from)
+        val to = LocalDate.parse(b.to)
+        val end = if (today.isBefore(to)) today else to
+        val inWindow = runs.filter { !it.date.isBefore(from) && !it.date.isAfter(end) }
+        val gym = gymDays.filter { !it.isBefore(from) && !it.isAfter(end) }.sorted()
+        fun k(v: Double) = if (v >= 10) v.roundToInt().toString() else String.format(java.util.Locale.US, "%.1f", v)
+        return when (b.key) {
+            "storm" -> {
+                val sorted = inWindow.sortedBy { it.date }
+                Eval(sorted.size >= 3, sorted.getOrNull(2)?.date ?: end, min(1.0, sorted.size / 3.0), "${min(3, sorted.size)} of 3 runs")
+            }
+            "spider" -> Eval(gym.size >= 3, gym.getOrNull(2) ?: end, min(1.0, gym.size / 3.0), "${min(3, gym.size)} of 3 lifts")
+            "cruiser" -> {
+                val target = max(8.0, b.target)
+                val hit = inWindow.firstOrNull { it.km >= target - 0.05 }
+                val longest = inWindow.maxOfOrNull { it.km } ?: 0.0
+                Eval(hit != null, hit?.date ?: end, min(1.0, longest / target), "Longest so far: ${k(longest)} of ${k(target)} km")
+            }
+            "sarge" -> {
+                if (today.isBefore(from)) return Eval(false, end, 0.0, "Starts Monday")
+                val (t, d) = weekFn(from)
+                val runsOk = d.runs >= t.runs
+                val kmOk = t.km <= 0 || d.km >= t.km * 0.9
+                val over = t.km > 0 && d.km > t.km * 1.1
+                val p = min(1.0, (min(1.0, if (t.runs > 0) d.runs.toDouble() / t.runs else 1.0) + min(1.0, if (t.km > 0) d.km / (t.km * 0.9) else 1.0)) / 2)
+                // Won once the week is over and it was on plan, not over it.
+                val won = runsOk && kmOk && !over && !today.isBefore(to)
+                Eval(won, to, if (over) 0.5 else p, "${d.runs} of ${t.runs} runs · ${k(d.km)} of ${k(t.km)} km")
+            }
+            "oni" -> {
+                if (today.isBefore(from)) return Eval(false, end, 0.0, "Starts Monday")
+                var ok = 0
+                for (w in 0 until 2) {
+                    val m = from.plusWeeks(w.toLong())
+                    if (today.isBefore(m)) break
+                    val (t, d) = weekFn(m)
+                    val good = (t.km <= 0 || d.km >= t.km * 0.9) && d.gymDays >= 2
+                    if (good) ok++
+                    if (!good && !today.isBefore(m.plusDays(7))) return Eval(false, end, ok / 2.0, "$ok of 2 weeks")
+                }
+                Eval(ok == 2, to, ok / 2.0, "$ok of 2 weeks")
+            }
+            "dragon" -> {
+                if (today.isBefore(from)) return Eval(false, end, 0.0, "Starts Monday")
+                val (t, d) = weekFn(from)
+                val s = score(t, d, null)
+                val won = !today.isBefore(to) && s >= 88
+                Eval(won, to, min(1.0, s / 88.0), "Score so far: $s, an A takes 88")
+            }
+            else -> Eval(false, end, 0.0, "")
+        }
+    }
+
+    private fun startHour(start: String): Double? = runCatching {
+        val t = start.substringAfter('T').take(5)
+        t.substring(0, 2).toInt() + t.substring(3, 5).toInt() / 60.0
+    }.getOrNull()
+
+    private fun round1(v: Double) = Math.round(v * 10) / 10.0
+}

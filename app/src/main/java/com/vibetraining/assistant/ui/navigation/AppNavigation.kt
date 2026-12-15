@@ -6,6 +6,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.vibetraining.assistant.bike.ui.BikeSection
 import com.vibetraining.assistant.gym.GymScreen
+import com.vibetraining.assistant.road.RoadScreen
 import com.vibetraining.assistant.ui.screens.ActivityCalendarScreen
 import com.vibetraining.assistant.ui.screens.ArchiveScreen
 import com.vibetraining.assistant.ui.screens.CompareScreen
@@ -22,6 +23,7 @@ sealed class Screen(val route: String) {
     object Archive : Screen("archive")
     object Bike : Screen("bike")
     object Calendar : Screen("calendar")
+    object Road : Screen("road")
 }
 
 @Composable
@@ -35,6 +37,7 @@ fun AppNavigation() {
                 onGym = { navController.navigate(Screen.Gym.route) },
                 onArchive = { navController.navigate(Screen.Archive.route) },
                 onBike = { navController.navigate(Screen.Bike.route) },
+                onRoad = { navController.navigate(Screen.Road.route) },
                 onSettings = { navController.navigate(Screen.Settings.route) }
             )
         }
@@ -62,6 +65,9 @@ fun AppNavigation() {
         }
         composable(Screen.Calendar.route) {
             ActivityCalendarScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Screen.Road.route) {
+            RoadScreen(onBack = { navController.popBackStack() })
         }
         composable(Screen.Settings.route) {
             SettingsScreen(onBack = { navController.popBackStack() })
