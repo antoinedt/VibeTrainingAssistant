@@ -3,6 +3,7 @@ package com.vibetraining.assistant.bike.session
 import com.vibetraining.assistant.bike.data.CustomWorkouts
 import com.vibetraining.assistant.data.ChicagoOverrides
 import com.vibetraining.assistant.data.ChicagoPlan
+import com.vibetraining.assistant.data.ChicagoPlanData
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
 import com.vibetraining.assistant.data.PlanWeek
 import com.vibetraining.assistant.data.PlannedItem
@@ -71,7 +72,7 @@ object ChicagoBikeSessions {
     }
 
     /** The plan's bike sessions, one per week, as playable workouts. */
-    fun fromPlan(weeks: List<PlanWeek> = ChicagoPlan.bundled): List<Workout> =
+    fun fromPlan(weeks: List<PlanWeek> = ChicagoPlan.state.value.weeks): List<Workout> =
         weeks.filter { it.hard.startsWith("Bike:") }.mapNotNull { wk ->
             parse("chicago-w${wk.n}", "Chicago wk ${wk.n}: ${wk.hard.removePrefix("Bike:").trim()}", wk.hard)
         }
@@ -92,10 +93,10 @@ object ChicagoBikeSessions {
     }
 
     /** The first bike session planned from [from] on (today included), with its date. */
-    fun nextPlanned(from: LocalDate, o: ChicagoOverrides): Pair<LocalDate, Workout>? {
+    fun nextPlanned(from: LocalDate, o: ChicagoOverrides, plan: ChicagoPlanData = ChicagoPlan.state.value): Pair<LocalDate, Workout>? {
         for (i in 0..180) {
             val d = from.plusDays(i.toLong())
-            ChicagoPlanOverrides.dayPlan(d, o).forEach { item -> fromPlanned(d, item)?.let { return d to it } }
+            ChicagoPlanOverrides.dayPlan(d, o, plan).forEach { item -> fromPlanned(d, item)?.let { return d to it } }
         }
         return null
     }

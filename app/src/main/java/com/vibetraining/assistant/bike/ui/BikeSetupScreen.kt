@@ -110,15 +110,14 @@ fun BikeSetupScreen(
     var showProfile by remember { mutableStateOf(false) }
 
     val today = remember { LocalDate.now() }
-    remember { ChicagoPlanOverrides.init(context); true }
+    remember { com.vibetraining.assistant.data.ChicagoPlanSync.init(context); true }
     val overrides by ChicagoPlanOverrides.state.collectAsState()
+    val chicagoPlan by com.vibetraining.assistant.data.ChicagoPlan.state.collectAsState()
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        val drive = com.vibetraining.assistant.data.DriveService(context)
-        if (drive.isSignedIn()) kotlinx.coroutines.withTimeoutOrNull(30_000) { drive.readChicagoOverrides() }
-            ?.getOrNull()?.let { (v, text) -> if (v != ChicagoPlanOverrides.state.value.version) ChicagoPlanOverrides.update(text, v) }
+        com.vibetraining.assistant.data.ChicagoPlanSync.refresh(com.vibetraining.assistant.data.DriveService(context), 30_000)
     }
     // Only the next session the plan has for the bike; the rest live in the dropdown below.
-    val next = remember(overrides, today) { ChicagoBikeSessions.nextPlanned(today, overrides) }
+    val next = remember(overrides, chicagoPlan, today) { ChicagoBikeSessions.nextPlanned(today, overrides, chicagoPlan) }
     val planSessions = listOfNotNull(next?.second)
     val custom by CustomWorkouts.all.collectAsState()
     val others = custom + WorkoutLibrary.all

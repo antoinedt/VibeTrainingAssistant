@@ -160,6 +160,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
 
     // Chicago plan: Claude's day-by-day changes and the Plan requests sent from here.
     val overrides by ChicagoPlanOverrides.state.collectAsState()
+    val chicagoPlan by ChicagoPlan.state.collectAsState()
     val requests by viewModel.requests.collectAsState()
     val planning by viewModel.planning.collectAsState()
     var showPlan by remember { mutableStateOf(false) }
@@ -293,7 +294,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
                 today = today,
                 selected = selDate,
                 done = { d -> actsByDate[d].orEmpty().map(::colorFor) + gymByDate[d].orEmpty().map { GYM_COLOR } },
-                planned = { d -> ChicagoPlanOverrides.dayPlan(d, overrides).map(::plannedColor) },
+                planned = { d -> ChicagoPlanOverrides.dayPlan(d, overrides, chicagoPlan).map(::plannedColor) },
                 onSelect = { selected = it.toString() }
             )
             Legend()
@@ -310,7 +311,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
                 weights = weights,
                 onEdit = { editingWeight = selDate }
             )
-            val plan = ChicagoPlanOverrides.dayPlan(selDate, overrides)
+            val plan = ChicagoPlanOverrides.dayPlan(selDate, overrides, chicagoPlan)
             val selMonday = selDate.with(DayOfWeek.MONDAY)
             overrides.weekNotes[selMonday]?.takeIf { it.isNotBlank() }?.let { note ->
                 Card(Modifier.fillMaxWidth()) {
@@ -330,7 +331,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
             val dayActs = actsByDate[selDate].orEmpty().sortedBy { it.start }
             val dayGym = gymByDate[selDate].orEmpty().sortedBy { it.startedAt }
             if (plan.isNotEmpty()) {
-                SectionLabel("Planned" + ChicagoPlan.weekOf(selDate).let { if (it >= 1) " · Chicago 2027 week $it" else "" } +
+                SectionLabel("Planned" + ChicagoPlan.weekOf(selDate, chicagoPlan).let { if (it >= 1) " · Chicago 2027 week $it" else "" } +
                     if (ChicagoPlanOverrides.isOverridden(selDate, overrides)) " · planned by Claude" else "")
                 plan.forEach { p ->
                     ItemRow(plannedColor(p), outlined = true, title = p.title, detail = p.detail)

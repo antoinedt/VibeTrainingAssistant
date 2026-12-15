@@ -1,4 +1,62 @@
-# Chicago 2027: Plan requests from the Calendar
+# Chicago 2027: the plan in Drive, and Plan requests from the Calendar
+
+The whole Chicago plan lives in the Drive folder **VibeTrainingAssistant**, so changing it never
+needs a new app build. The app reads two kinds of file there, each versioned the same way
+(`<base>.json` is version 0, then `<base>_1.json`, `<base>_2.json`, …; the highest number wins,
+and a change is always a **new** file, never an edit of an older one):
+
+| File | What it holds |
+| --- | --- |
+| `chicago_plan_<n>.json` | The block: start date, race, office days, every week and its sessions. |
+| `chicago_plan_overrides_<n>.json` | Day-by-day changes Claude makes after a Plan request. |
+
+For each day the app shows the overrides' entry for that date when there is one, else the plan
+file's day. The newest copies read are kept on the phone, so the Calendar and the indoor bike
+section still work offline. A phone that has never reached Drive uses a copy of the plan built
+into the app (the Dec 15, 2026 plan).
+
+The app reads Drive when the Calendar or the indoor bike setup opens.
+
+## The plan file: `chicago_plan_<n>.json`
+
+```json
+{
+  "version": 2,
+  "updatedAt": "2026-12-15T02:00:00Z",
+  "name": "Chicago 2027 winter base block",
+  "start": "2026-12-21",
+  "race": {"date": "2027-10-10", "title": "Chicago Marathon", "detail": "42.2 km"},
+  "noRunDays": ["tue", "thu"],
+  "weeks": [
+    {"n": 1, "phase": "Restart", "runs": 3, "km": 18, "long_km": 8,
+     "hard": "Bike: 5 x 1 min hard, 2 min easy", "recovery": false,
+     "days": {
+       "mon": [],
+       "tue": [{"kind": "bike", "title": "Indoor bike", "detail": "5 x 1 min hard, 2 min easy"}],
+       "wed": [{"kind": "run", "title": "Easy run", "detail": "about 5 km"}],
+       "thu": [],
+       "fri": [{"kind": "run", "title": "Long run", "detail": "8 km"}],
+       "sat": [{"kind": "bike", "title": "Easy bike", "detail": "optional"}],
+       "sun": [{"kind": "run", "title": "Easy run", "detail": "about 5 km"}]
+     }}
+  ]
+}
+```
+
+- `start` is the Monday of week 1. Week `n` starts `start + (n-1)` weeks, unless the week gives
+  its own `"start"` (a Monday). Moving the whole block is one change to `start`.
+- Week numbers in the Calendar ("Chicago 2027 week 3") and in Plan requests (`planWeek`) count
+  from `start`. Phases are the weeks' `phase` values.
+- `days` maps a weekday (`mon` … `sun`) to that day's items, in the same item shape as the
+  overrides below; an empty list is a rest day. A week without `days` gets the typical week from
+  its numbers (Mon easy if 4 runs, Tue bike when `hard` starts with `Bike:`, Wed easy or the run
+  workout when `hard` starts with `Run`, Thu rest, Fri long run, Sat easy bike, Sun easy).
+- `runs`, `km`, `long_km`, `hard`, `recovery` are the week's targets (km are running km).
+- `race` is shown on its date. `noRunDays` are the office days (the week alerts use them).
+- Keep every week when writing a new version; the app uses only the newest file.
+- A file that doesn't parse, or has no weeks, is ignored and the last good plan stays.
+
+## Plan requests from the Calendar
 
 The Calendar's **Plan** button lets Antoine ask Claude to plan this week or next.
 
@@ -14,7 +72,7 @@ The Calendar's **Plan** button lets Antoine ask Claude to plan this week or next
 If `chicago_routine_trigger.json` (`{"url": "…/fire", "token": "…"}`) exists in the folder,
 the app also fires that Claude Code Routine with a short task naming the week.
 
-## What Claude writes back
+## What Claude writes back for a request
 
 A **new** file `chicago_plan_overrides_<n>.json` (n one higher than the newest; the bare
 `chicago_plan_overrides.json` counts as 0). The app always reads the highest n, so earlier
@@ -35,11 +93,14 @@ versions are never overwritten. Carry forward every earlier day and note.
 }
 ```
 
-- A date listed under `days` replaces the bundled plan for that day; an empty list is a rest day.
+- A date listed under `days` replaces the plan file's day for that date; an empty list is a rest day.
 - `kind` is `run`, `bike`, `gym` (weights) or `race`.
 - `steps` (seconds, fraction of FTP) are optional. With them a bike item plays as-is in the indoor
   bike section; without them the app reads text like `5 x 3 min hard, 2 min easy` or `easy spin`.
 - Adding the request's Monday to `handled` clears the "waiting for Claude" line in the Calendar.
 - Tuesday and Thursday are office days: no runs.
 - Week 1 of the winter base plan starts Mon Dec 21, 2026 (moved from Dec 14 at Antoine's ask);
-  `planWeek` counts from there and is 0 or less before it.
+  `planWeek` counts from the plan file's `start` and is 0 or less before it.
+- A one-off week goes in the overrides. A change to the block itself (start date, weekly targets,
+  phases, the typical week) goes in a new `chicago_plan_<n+1>.json`; overrides keep winning on
+  their dates, so carry or drop them deliberately.

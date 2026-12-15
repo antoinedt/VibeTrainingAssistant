@@ -36,7 +36,7 @@ data class PlanStep(val seconds: Int, val ftp: Double)
  *   }
  * }
  *
- * A date listed in "days" replaces the bundled plan for that date. kind is run,
+ * A date listed in "days" replaces the plan file (chicago_plan*.json) for that date. kind is run,
  * bike, gym or race. steps are optional; with them a bike item becomes playable in
  * the indoor bike section. kind "gym" is a weights session (shown in the gym colour).
  */
@@ -52,7 +52,7 @@ data class ChicagoOverrides(
             fun date(k: String) = runCatching { LocalDate.parse(k) }.getOrNull()
             ChicagoOverrides(
                 version = if (version >= 0) version else f.version,
-                days = f.days.mapNotNull { (k, v) -> date(k)?.let { it to v.map(ItemFile::toItem) } }.toMap(),
+                days = f.days.mapNotNull { (k, v) -> date(k)?.let { it to v.map(PlanItemFile::toItem) } }.toMap(),
                 weekNotes = f.weekNotes.mapNotNull { (k, v) -> date(k)?.let { it to v } }.toMap(),
                 handled = f.handled.mapNotNull(::date).toSet(),
             )
@@ -61,10 +61,11 @@ data class ChicagoOverrides(
 }
 
 @Serializable
-private data class StepFile(val s: Int = 60, val f: Double = 0.55)
+internal data class StepFile(val s: Int = 60, val f: Double = 0.55)
 
+/** One planned item as the plan and overrides files write it. */
 @Serializable
-private data class ItemFile(
+internal data class PlanItemFile(
     val kind: String = PlannedItem.RUN,
     val title: String = "Session",
     val detail: String = "",
@@ -79,21 +80,23 @@ private data class ItemFile(
 @Serializable
 private data class OverridesFile(
     val version: Int = 0,
-    val days: Map<String, List<ItemFile>> = emptyMap(),
+    val days: Map<String, List<PlanItemFile>> = emptyMap(),
     val weekNotes: Map<String, String> = emptyMap(),
     val handled: List<String> = emptyList(),
-    @SerialName("_cacheVersion") val cacheVersion: Int = -1,
 )
 
-/** The cache file: Claude's file as read from Drive, plus the Drive version it came from. */
-private fun withCacheVersion(text: String, version: Int): String = runCatching {
+/** A phone cache file: the file as read from Drive, plus the Drive version it came from. */
+internal fun withCacheVersion(text: String, version: Int): String = runCatching {
     val obj = AppJson.compact.parseToJsonElement(text).jsonObject
     JsonObject(obj + ("_cacheVersion" to JsonPrimitive(version))).toString()
 }.getOrDefault(text)
 
-private fun cacheVersionOf(text: String?): Int = runCatching {
-    AppJson.compact.decodeFromString(OverridesFile.serializer(), text ?: "{}").cacheVersion
+internal fun cacheVersionOf(text: String?): Int = runCatching {
+    AppJson.compact.decodeFromString(CacheMark.serializer(), text ?: "{}").cacheVersion
 }.getOrDefault(-1)
+
+@Serializable
+private data class CacheMark(@SerialName("_cacheVersion") val cacheVersion: Int = -1)
 
 /** The current overrides, cached on the phone so the Calendar and bike section work offline. */
 object ChicagoPlanOverrides {
@@ -118,9 +121,12 @@ object ChicagoPlanOverrides {
         file?.let { f -> runCatching { f.writeText(withCacheVersion(text, version)) } }
     }
 
-    /** The plan for [date]: Claude's override when there is one, else the bundled plan. */
-    fun dayPlan(date: LocalDate, o: ChicagoOverrides = _state.value): List<PlannedItem> =
-        o.days[date] ?: ChicagoPlan.dayPlan(date)
+    /** The plan for [date]: Claude's override when there is one, else the plan file's day. */
+    fun dayPlan(
+        date: LocalDate,
+        o: ChicagoOverrides = _state.value,
+        plan: ChicagoPlanData = ChicagoPlan.state.value,
+    ): List<PlannedItem> = o.days[date] ?: ChicagoPlan.dayPlan(date, plan)
 
     fun isOverridden(date: LocalDate, o: ChicagoOverrides = _state.value) = o.days.containsKey(date)
 }

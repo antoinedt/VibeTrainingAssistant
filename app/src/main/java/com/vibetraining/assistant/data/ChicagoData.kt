@@ -1,14 +1,18 @@
 package com.vibetraining.assistant.data
 
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.io.File
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /*
- * Chicago Marathon 2027 — winter base block (Dec 21, 2026 → Jun 6, 2027).
+ * Chicago Marathon 2027.
  *
  * Everything the Chicago section stores lives in ONE file in the training Drive
  * folder, `chicago_log.json`, so it can be read for analysis outside the app:
@@ -22,13 +26,15 @@ import java.time.temporal.ChronoUnit
  *     "weeknotes":  [ {n, text, saved_at}, … ]
  *   }
  *
- * The plan is bundled below. If `chicago_plan.json` exists in the same folder
- * ({"weeks":[{n,start,phase,runs,km,long_km,hard,recovery}, …]}) it replaces the
- * bundled plan, so targets can be revised without a new APK.
+ * The plan itself (start date, race, weeks, phases and every day's sessions) is read from
+ * Drive: `chicago_plan.json` or `chicago_plan_<n>.json` in the same folder, highest n wins
+ * (format in docs/chicago-plan-requests.md). The newest copy read is cached on the phone.
+ * The built-in plan below is only used on a phone that has never reached Drive.
  */
 
 const val CHICAGO_LOG_FILE = "chicago_log.json"
-const val CHICAGO_PLAN_FILE = "chicago_plan.json"
+/** Base name of the plan file in Drive: `chicago_plan.json` / `chicago_plan_<n>.json`. */
+const val CHICAGO_PLAN_BASE = "chicago_plan"
 
 data class PlanWeek(
     val n: Int,
@@ -38,65 +44,119 @@ data class PlanWeek(
     val km: Double,
     val longKm: Double,
     val hard: String,
-    val recovery: Boolean
+    val recovery: Boolean,
+    /** Sessions per weekday, from the plan file. Null: built from the week's numbers. */
+    val days: Map<DayOfWeek, List<PlannedItem>>? = null,
 ) {
     val end: LocalDate get() = start.plusDays(6)
 }
 
+/** The whole Chicago plan: what the Drive file holds. */
+data class ChicagoPlanData(
+    /** Version of the Drive file it came from; -1 for the plan built into the app. */
+    val version: Int,
+    val start: LocalDate,
+    val raceDay: LocalDate,
+    val raceTitle: String,
+    val raceDetail: String,
+    val noRunDays: Set<DayOfWeek>,
+    val weeks: List<PlanWeek>,
+) {
+    val fromDrive: Boolean get() = version >= 0
+}
+
 object ChicagoPlan {
-    val START: LocalDate = LocalDate.of(2026, 12, 21)
-    val RACE_DAY: LocalDate = LocalDate.of(2027, 10, 10)
+    private const val CACHE = "chicago_plan_cache.json"
 
-    /** Strava activities from this date on are pulled (a little before week 1 for context). */
-    val SYNC_FROM: LocalDate = LocalDate.of(2026, 12, 1)
+    /** Office days: no runs planned (built-in default; the plan file can change it). */
+    private val OFFICE_DAYS = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY)
 
-    /** Office days: no runs planned. */
-    val NO_RUN_DAYS = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY)
+    private fun builtInWeeks(start: LocalDate): List<PlanWeek> {
+        fun w(n: Int, phase: String, runs: Int, km: Double, long: Double, hard: String, rec: Boolean = false) =
+            PlanWeek(n, start.plusWeeks((n - 1).toLong()), phase, runs, km, long, hard, rec)
+        return listOf(
+            w(1, "Restart", 3, 18.0, 8.0, "Bike: 5 x 1 min hard, 2 min easy"),
+            w(2, "Restart", 3, 21.0, 9.0, "Bike: 6 x 1 min hard, 2 min easy"),
+            w(3, "Restart", 3, 18.0, 8.0, "Bike: easy spin with 4 x 30 s quick", true),
+            w(4, "Restart", 3, 24.0, 10.0, "Bike: 4 x 3 min hard, 2 min easy"),
+            w(5, "Aerobic base", 4, 27.0, 11.0, "Bike: 5 x 3 min hard, 2 min easy"),
+            w(6, "Aerobic base", 4, 30.0, 12.0, "Bike: 4 x 5 min threshold, 2 min easy"),
+            w(7, "Aerobic base", 4, 33.0, 13.0, "Bike: 3 x 8 min threshold, 3 min easy"),
+            w(8, "Aerobic base", 4, 26.0, 10.0, "Bike: easy spin with 4 x 30 s quick", true),
+            w(9, "Aerobic base", 4, 34.0, 14.0, "Bike: 5 x 5 min threshold, 2 min easy"),
+            w(10, "Aerobic base", 4, 36.0, 15.0, "Bike: 3 x 10 min threshold, 3 min easy"),
+            w(11, "Aerobic base", 4, 38.0, 16.0, "Bike: 2 x 15 min threshold, 4 min easy"),
+            w(12, "Aerobic base", 4, 30.0, 12.0, "Bike: easy spin with 4 x 30 s quick", true),
+            w(13, "Development", 4, 38.0, 16.0, "Bike: 3 x 12 min threshold, 3 min easy"),
+            w(14, "Development", 4, 40.0, 17.0, "Bike: 6 x 3 min very hard, 3 min easy"),
+            w(15, "Development", 4, 42.0, 18.0, "Bike: 2 x 20 min threshold, 5 min easy"),
+            w(16, "Development", 4, 34.0, 13.0, "Bike: easy spin, plus strides outdoors if the paths are clear", true),
+            w(17, "Development", 4, 42.0, 18.0, "Run (Wed): tempo 3 x 8 min at 4:45-4:55/km, 2 min jog"),
+            w(18, "Development", 4, 44.0, 19.0, "Run (Wed): tempo 3 x 10 min"),
+            w(19, "Development", 4, 45.0, 20.0, "Run (Wed): 5 x 1 km at about 4:30/km, 2 min jog"),
+            w(20, "Development", 4, 36.0, 14.0, "Optional 5 km time trial", true),
+            w(21, "Consolidation", 4, 45.0, 20.0, "Run (Wed): 20 min continuous tempo"),
+            w(22, "Consolidation", 4, 47.0, 21.0, "Run (Wed): 6 x 1 km at about 4:30/km"),
+            w(23, "Consolidation", 4, 48.0, 22.0, "Run (Wed): 25 min continuous tempo"),
+            w(24, "Consolidation", 4, 38.0, 16.0, "Optional 10 km time trial to set June paces", true)
+        )
+    }
 
-    private fun w(n: Int, phase: String, runs: Int, km: Double, long: Double, hard: String, rec: Boolean = false) =
-        PlanWeek(n, START.plusWeeks((n - 1).toLong()), phase, runs, km, long, hard, rec)
+    /** Fallback for a phone that has never read the plan from Drive (Drive's plan as of Dec 15, 2026). */
+    val builtIn: ChicagoPlanData = LocalDate.of(2026, 12, 21).let { s ->
+        ChicagoPlanData(
+            version = -1, start = s, raceDay = LocalDate.of(2027, 10, 10),
+            raceTitle = "Chicago Marathon", raceDetail = "42.2 km",
+            noRunDays = OFFICE_DAYS, weeks = builtInWeeks(s),
+        )
+    }
 
-    val bundled: List<PlanWeek> = listOf(
-        w(1, "Restart", 3, 18.0, 8.0, "Bike: 5 x 1 min hard, 2 min easy"),
-        w(2, "Restart", 3, 21.0, 9.0, "Bike: 6 x 1 min hard, 2 min easy"),
-        w(3, "Restart", 3, 18.0, 8.0, "Bike: easy spin with 4 x 30 s quick", true),
-        w(4, "Restart", 3, 24.0, 10.0, "Bike: 4 x 3 min hard, 2 min easy"),
-        w(5, "Aerobic base", 4, 27.0, 11.0, "Bike: 5 x 3 min hard, 2 min easy"),
-        w(6, "Aerobic base", 4, 30.0, 12.0, "Bike: 4 x 5 min threshold, 2 min easy"),
-        w(7, "Aerobic base", 4, 33.0, 13.0, "Bike: 3 x 8 min threshold, 3 min easy"),
-        w(8, "Aerobic base", 4, 26.0, 10.0, "Bike: easy spin with 4 x 30 s quick", true),
-        w(9, "Aerobic base", 4, 34.0, 14.0, "Bike: 5 x 5 min threshold, 2 min easy"),
-        w(10, "Aerobic base", 4, 36.0, 15.0, "Bike: 3 x 10 min threshold, 3 min easy"),
-        w(11, "Aerobic base", 4, 38.0, 16.0, "Bike: 2 x 15 min threshold, 4 min easy"),
-        w(12, "Aerobic base", 4, 30.0, 12.0, "Bike: easy spin with 4 x 30 s quick", true),
-        w(13, "Development", 4, 38.0, 16.0, "Bike: 3 x 12 min threshold, 3 min easy"),
-        w(14, "Development", 4, 40.0, 17.0, "Bike: 6 x 3 min very hard, 3 min easy"),
-        w(15, "Development", 4, 42.0, 18.0, "Bike: 2 x 20 min threshold, 5 min easy"),
-        w(16, "Development", 4, 34.0, 13.0, "Bike: easy spin, plus strides outdoors if the paths are clear", true),
-        w(17, "Development", 4, 42.0, 18.0, "Run (Wed): tempo 3 x 8 min at 4:45-4:55/km, 2 min jog"),
-        w(18, "Development", 4, 44.0, 19.0, "Run (Wed): tempo 3 x 10 min"),
-        w(19, "Development", 4, 45.0, 20.0, "Run (Wed): 5 x 1 km at about 4:30/km, 2 min jog"),
-        w(20, "Development", 4, 36.0, 14.0, "Optional 5 km time trial", true),
-        w(21, "Consolidation", 4, 45.0, 20.0, "Run (Wed): 20 min continuous tempo"),
-        w(22, "Consolidation", 4, 47.0, 21.0, "Run (Wed): 6 x 1 km at about 4:30/km"),
-        w(23, "Consolidation", 4, 48.0, 22.0, "Run (Wed): 25 min continuous tempo"),
-        w(24, "Consolidation", 4, 38.0, 16.0, "Optional 10 km time trial to set June paces", true)
-    )
+    private val _state = MutableStateFlow(builtIn)
+    /** The plan in use: newest read from Drive, else the phone's cached copy, else [builtIn]. */
+    val state: StateFlow<ChicagoPlanData> = _state
+    private var cacheFile: File? = null
 
-    fun weekOf(date: LocalDate): Int =
-        Math.floorDiv(ChronoUnit.DAYS.between(START, date), 7L).toInt() + 1
+    val START: LocalDate get() = _state.value.start
+    val RACE_DAY: LocalDate get() = _state.value.raceDay
+    val NO_RUN_DAYS: Set<DayOfWeek> get() = _state.value.noRunDays
+
+    /** Loads the phone's cached copy of the Drive plan, once. */
+    fun init(context: Context) {
+        if (cacheFile != null) return
+        val f = File(context.filesDir, CACHE)
+        cacheFile = f
+        val text = runCatching { f.readText() }.getOrNull() ?: return
+        parse(text, cacheVersionOf(text))?.let { _state.value = it }
+    }
+
+    /** Stores a fresh copy read from Drive (raw JSON text and its file version). False when it doesn't parse. */
+    fun update(text: String, version: Int): Boolean {
+        val parsed = parse(text, version) ?: return false
+        _state.value = parsed
+        cacheFile?.let { f -> runCatching { f.writeText(withCacheVersion(text, version)) } }
+        return true
+    }
+
+    fun weekOf(date: LocalDate, plan: ChicagoPlanData = _state.value): Int =
+        Math.floorDiv(ChronoUnit.DAYS.between(plan.start, date), 7L).toInt() + 1
 
     fun daysToRace(today: LocalDate = LocalDate.now()): Long =
         ChronoUnit.DAYS.between(today, RACE_DAY).coerceAtLeast(0)
 
     /**
-     * What the plan has for one day, following the typical week: Mon easy, Tue indoor bike
-     * (weeks 1-16), Wed easy or the run workout (from week 17), Thu rest, Fri long run,
-     * Sat easy bike, Sun easy. A 3-run week drops Monday's run. Empty outside the plan.
+     * What the plan has for one day. A week with "days" in the plan file gives them as is.
+     * Otherwise the day follows the typical week: Mon easy, Tue indoor bike (when the hard
+     * session is a bike one), Wed easy or the run workout, Thu rest, Fri long run, Sat easy
+     * bike, Sun easy. A 3-run week drops Monday's run. Empty outside the plan.
      */
-    fun dayPlan(date: LocalDate, weeks: List<PlanWeek> = bundled): List<PlannedItem> {
-        if (date == RACE_DAY) return listOf(PlannedItem(PlannedItem.RACE, "Chicago Marathon", "42.2 km"))
-        val week = weeks.firstOrNull { !date.isBefore(it.start) && !date.isAfter(it.end) } ?: return emptyList()
+    fun dayPlan(date: LocalDate, plan: ChicagoPlanData = _state.value): List<PlannedItem> {
+        if (date == plan.raceDay) return listOf(PlannedItem(PlannedItem.RACE, plan.raceTitle, plan.raceDetail))
+        val week = plan.weeks.firstOrNull { !date.isBefore(it.start) && !date.isAfter(it.end) } ?: return emptyList()
+        week.days?.let { return it[date.dayOfWeek].orEmpty() }
+        return typicalDay(week, date.dayOfWeek)
+    }
+
+    private fun typicalDay(week: PlanWeek, day: DayOfWeek): List<PlannedItem> {
         val bikeHard = week.hard.startsWith("Bike", ignoreCase = true)
         val runWorkout = week.hard.startsWith("Run", ignoreCase = true)
         val easyCount = (week.runs - 1).coerceAtLeast(1)
@@ -104,7 +164,7 @@ object ChicagoPlan {
         fun kmText(v: Double) = if (v <= 0) "" else "about ${Math.round(v)} km"
         val easy = PlannedItem(PlannedItem.RUN, "Easy run", kmText(easyKm))
         val rec = if (week.recovery) " (lighter week)" else ""
-        return when (date.dayOfWeek) {
+        return when (day) {
             DayOfWeek.MONDAY -> if (week.runs >= 4) listOf(easy) else emptyList()
             DayOfWeek.TUESDAY -> if (bikeHard) listOf(
                 PlannedItem(PlannedItem.BIKE, "Indoor bike$rec", week.hard.removePrefix("Bike:").trim())
@@ -120,27 +180,53 @@ object ChicagoPlan {
                 else PlannedItem(PlannedItem.BIKE, "Easy bike", "optional")
             )
             DayOfWeek.SUNDAY -> listOf(easy)
-            else -> emptyList()
         }
     }
 
-    /** Parses `chicago_plan.json`; null when absent or malformed (bundled plan is used). */
-    fun parse(text: String?): List<PlanWeek>? = runCatching {
+    private fun weekday(key: String): DayOfWeek? = when (key.trim().lowercase().take(3)) {
+        "mon" -> DayOfWeek.MONDAY
+        "tue" -> DayOfWeek.TUESDAY
+        "wed" -> DayOfWeek.WEDNESDAY
+        "thu" -> DayOfWeek.THURSDAY
+        "fri" -> DayOfWeek.FRIDAY
+        "sat" -> DayOfWeek.SATURDAY
+        "sun" -> DayOfWeek.SUNDAY
+        else -> null
+    }
+
+    /** Parses the Drive plan file; null when malformed or without weeks (the current plan stays). */
+    fun parse(text: String?, version: Int = -1): ChicagoPlanData? = runCatching {
         if (text.isNullOrBlank()) return null
-        AppJson.compact.decodeFromString(PlanFile.serializer(), text).weeks.map { o ->
+        val f = AppJson.compact.decodeFromString(PlanFile.serializer(), text)
+        val start = LocalDate.parse(f.start)
+        val weeks = f.weeks.map { o ->
             PlanWeek(
                 n = o.n,
                 start = o.start.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }
-                    ?: START.plusWeeks((o.n - 1).toLong()),
+                    ?: start.plusWeeks((o.n - 1).toLong()),
                 phase = o.phase,
                 runs = o.runs,
                 km = o.km,
                 longKm = o.longKm,
                 hard = o.hard ?: o.quality.orEmpty(),
-                recovery = o.recovery
+                recovery = o.recovery,
+                days = o.days?.mapNotNull { (k, v) -> weekday(k)?.let { it to v.map(PlanItemFile::toItem) } }?.toMap(),
             )
-        }.sortedBy { it.n }.takeIf { it.isNotEmpty() }
+        }.sortedBy { it.start }
+        if (weeks.isEmpty()) return null
+        ChicagoPlanData(
+            version = if (version >= 0) version else f.version,
+            start = start,
+            raceDay = f.race?.date?.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) } ?: builtIn.raceDay,
+            raceTitle = f.race?.title?.takeIf { it.isNotBlank() } ?: builtIn.raceTitle,
+            raceDetail = f.race?.detail ?: builtIn.raceDetail,
+            noRunDays = f.noRunDays?.mapNotNull(::weekday)?.toSet() ?: OFFICE_DAYS,
+            weeks = weeks,
+        )
     }.getOrNull()
+
+    @Serializable
+    private data class RaceFile(val date: String = "", val title: String = "", val detail: String? = null)
 
     @Serializable
     private data class PlanWeekFile(
@@ -153,10 +239,17 @@ object ChicagoPlan {
         val hard: String? = null,
         val quality: String? = null,
         val recovery: Boolean = false,
+        val days: Map<String, List<PlanItemFile>>? = null,
     )
 
     @Serializable
-    private data class PlanFile(val weeks: List<PlanWeekFile> = emptyList())
+    private data class PlanFile(
+        val version: Int = 0,
+        val start: String,
+        val race: RaceFile? = null,
+        val noRunDays: List<String>? = null,
+        val weeks: List<PlanWeekFile> = emptyList(),
+    )
 }
 
 /** One planned item on a day of the Chicago plan. */

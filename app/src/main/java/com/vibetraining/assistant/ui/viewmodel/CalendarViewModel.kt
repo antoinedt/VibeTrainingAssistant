@@ -7,6 +7,7 @@ import com.vibetraining.assistant.data.ActivityStore
 import com.vibetraining.assistant.data.CActivity
 import com.vibetraining.assistant.data.ChicagoPlan
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
+import com.vibetraining.assistant.data.ChicagoPlanSync
 import com.vibetraining.assistant.data.DriveService
 import com.vibetraining.assistant.data.StravaNotConfigured
 import com.vibetraining.assistant.data.WeightStore
@@ -28,7 +29,7 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         ActivityStore.init(app)
-        ChicagoPlanOverrides.init(app)
+        ChicagoPlanSync.init(app)
         WeightStore.init(app)
     }
 
@@ -65,12 +66,10 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Reads Claude's latest plan changes and the requests already sent. */
+    /** Reads the plan and Claude's latest plan changes from Drive, and the requests already sent. */
     suspend fun refreshPlan(): Int {
         if (!drive.isSignedIn()) return ChicagoPlanOverrides.state.value.version
-        withTimeoutOrNull(45_000) { drive.readChicagoOverrides() }?.getOrNull()?.let { (v, text) ->
-            if (v != ChicagoPlanOverrides.state.value.version) ChicagoPlanOverrides.update(text, v)
-        }
+        ChicagoPlanSync.refresh(drive)
         withTimeoutOrNull(45_000) { drive.readChicagoRequests() }?.getOrNull()?.let { _requests.value = it }
         return ChicagoPlanOverrides.state.value.version
     }
