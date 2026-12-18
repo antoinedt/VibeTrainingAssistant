@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -51,6 +52,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -154,12 +156,14 @@ fun RoadScreen(onBack: () -> Unit, vm: RoadViewModel = viewModel()) {
                 LakeCard {
                     Text("Training starts Monday, ${DAY.format(st.start)}.", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Every run km moves you along the road from Montréal to Grant Park. Sarge grades each week on the Tuesday after it, " +
-                            "and his grade speeds you up or slows you down for that week. Runs, rides, lifts and the plan all earn points for levels.",
+                        "From then, the runner leaves Montréal and moves along the road with the calendar, to reach Chicago on race day. " +
+                            "Sarge grades each week on the Tuesday after it. Runs, rides, lifts and the plan all earn points for levels.",
                         style = MaterialTheme.typography.bodyMedium, color = Lake.Muted,
                     )
                 }
             }
+            SectionLabel("Milestones")
+            MilestonesCard(st)
             st.boss?.let { BossCard(it, st.rules.bossWin) }
             st.current?.let { ThisWeek(it, st) }
             if (st.weeks.isNotEmpty()) {
@@ -175,7 +179,20 @@ fun RoadScreen(onBack: () -> Unit, vm: RoadViewModel = viewModel()) {
         }
     }
 
-    st.unseen.firstOrNull()?.let { u -> RevealDialog(u) { vm.seen(listOf(u.key)) } }
+    Surprises(st) { vm.seen(it) }
+}
+
+/** An unlock first, then a milestone reached, one at a time. */
+@Composable
+private fun Surprises(st: RoadState, seen: (List<String>) -> Unit) {
+    val u = st.unseen.firstOrNull()
+    if (u != null) {
+        RevealDialog(u) { seen(listOf(u.key)) }
+        return
+    }
+    st.unseenMilestones.firstOrNull()?.let { m ->
+        MilestoneDialog(m, st.milestones.firstOrNull { it.def.key == m.key }?.on) { seen(listOf(m.key)) }
+    }
 }
 
 @Composable
@@ -204,27 +221,80 @@ private fun LevelHeader(st: RoadState) {
 @Composable
 private fun RouteLine(st: RoadState) {
     val km = st.mapKm
+    val today = LocalDate.now()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
         Column {
             Text("${fmtKm(km.coerceAtMost(Route.TOTAL))} km", style = LakeNumber.Medium, color = Lake.Text)
-            Text("of ${Route.TOTAL.roundToInt()} km to Grant Park", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+            Text("of ${Route.TOTAL.roundToInt()} km to Chicago", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
         }
         Column(horizontalAlignment = Alignment.End) {
-            if (st.arrived) {
-                Text("Grant Park", style = LakeNumber.Small, color = Lake.Red)
-                Text("${st.laps} lakefront lap${if (st.laps == 1) "" else "s"} since", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
-            } else {
-                val next = Route.nextStop(km)
-                Text(Route.lastStop(km).name, style = LakeNumber.Small, color = Lake.Text)
-                next?.let { Text("${fmtKm(it.km - km)} km to ${it.name}", style = MaterialTheme.typography.bodySmall, color = Lake.Muted) }
+            when {
+                st.arrived -> {
+                    Text("Chicago", style = LakeNumber.Small, color = Lake.Red)
+                    Text(if (today == st.raceDay) "Race day" else "Since race day, ${DAY.format(st.raceDay)}",
+                        style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+                }
+                !st.started -> {
+                    Text("Montréal", style = LakeNumber.Small, color = Lake.Text)
+                    Text("Leaves ${DAY.format(st.start)}", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+                }
+                else -> {
+                    Text(Route.lastStop(km).name, style = LakeNumber.Small, color = Lake.Text)
+                    st.milestones.firstOrNull { !it.reached }?.let { m ->
+                        val d = ChronoUnit.DAYS.between(today, m.on).coerceAtLeast(0)
+                        Text(if (d <= 1) "${m.def.city} tomorrow" else "$d days to ${m.def.city}",
+                            style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+                    }
+                }
             }
         }
     }
-    if (st.provisionalKm > 0) {
+    if (!st.arrived) {
+        val left = ChronoUnit.DAYS.between(today, st.raceDay).coerceAtLeast(0)
         Text(
-            "${fmtKm(st.provisionalKm)} km of that are this week's, at normal pace until Sarge grades the week.",
+            "The runner moves with the calendar and reaches Chicago on race day, ${DAY.format(st.raceDay)}: $left days to go.",
             style = MaterialTheme.typography.bodySmall, color = Lake.Faint,
         )
+    }
+}
+
+@Composable
+private fun MilestonesCard(st: RoadState) {
+    var showing by remember { mutableStateOf<MilestoneView?>(null) }
+    LakeCard {
+        st.milestones.forEach { m ->
+            Row(
+                Modifier.fillMaxWidth().then(if (m.reached) Modifier.clickable { showing = m } else Modifier).padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(12.dp).background(if (m.reached) Lake.Red else Lake.Surface3, CircleShape))
+                    Text(m.def.city, style = MaterialTheme.typography.titleSmall, color = if (m.reached) Lake.Text else Lake.Muted)
+                }
+                Text(
+                    if (m.reached) "Reached ${DAY.format(m.on)}" else DAY.format(m.on),
+                    style = MaterialTheme.typography.bodySmall, color = if (m.reached) Lake.RedSoft else Lake.Faint,
+                )
+            }
+        }
+    }
+    showing?.let { m -> MilestoneDialog(m.def, m.on) { showing = null } }
+}
+
+@Composable
+fun MilestoneDialog(m: MilestoneDef, on: LocalDate?, onDone: () -> Unit) {
+    Dialog(onDismissRequest = onDone) {
+        LakeCard(highlighted = m.key == "chicago") {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("MILESTONE", fontFamily = Barlow, fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp, letterSpacing = 2.sp, color = Lake.Yellow)
+                RoadMap(m.km, Modifier.clip(RoundedCornerShape(8.dp)))
+                Text(m.title, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center)
+                on?.let { Text(DAY.format(it), style = MaterialTheme.typography.bodySmall, color = Lake.RedSoft) }
+                Text(m.text, style = MaterialTheme.typography.bodyMedium, color = Lake.Text, textAlign = TextAlign.Center)
+                PrimaryButton(if (m.key == "chicago") "Let's run" else "Onward", onDone, Modifier.fillMaxWidth())
+            }
+        }
     }
 }
 
@@ -349,7 +419,7 @@ private fun VerdictCard(w: WeekVerdict) {
                         AssetImage("road/sarge.png", 28.dp)
                         Text("“${w.line}”", style = MaterialTheme.typography.bodyMedium, color = Lake.Text)
                     }
-                    Text(Grade.paceLabel(w.grade) + " on the map · +${w.points.total} points", style = MaterialTheme.typography.bodySmall, color = gradeColor(w.grade))
+                    Text("+${w.points.total} points", style = MaterialTheme.typography.bodySmall, color = gradeColor(w.grade))
                 } else {
                     Text("Sarge grades it on Tuesday. +${w.points.total} points so far.", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
                 }
@@ -367,8 +437,9 @@ private fun HowItWorks(r: RoadRules) {
         if (open) {
             fun n(v: Double) = if (v == v.roundToInt().toDouble()) "${v.roundToInt()}" else String.format(Locale.US, "%.2f", v).trimEnd('0')
             Text(
-                "Run km move you toward Grant Park. Sarge grades each week on the Tuesday after it: on plan, two lifts, no big jumps " +
-                    "and no long run past the plan. An A moves you 1.2 times your km that week, a B 1.0, a C 0.85, a D 0.7.\n\n" +
+                "The map follows the calendar: the runner leaves Montréal when training starts and reaches Chicago on race day. " +
+                    "Each big city on the way is a milestone. Sarge grades each week on the Tuesday after it: on plan, two lifts, no big jumps " +
+                    "and no long run past the plan.\n\n" +
                     "Points: ${n(r.run.perKm)} per run km, ${n(r.ride.perMin * 60)} per hour on the bike, ${n(r.weights.perSession)} per gym day, " +
                     "${n(r.other.perMin * 60)} per hour of anything else. Run km past ${(r.plan.runKmCapOfPlan * 100).roundToInt()}% of the plan earn nothing.\n\n" +
                     "Following the plan: ${r.plan.perSession} per planned session done, ${r.plan.allDone} more when every session is done, " +
@@ -458,5 +529,5 @@ fun RoadHomeCard(onClick: () -> Unit) {
             RouteLine(st)
         }
     }
-    st.unseen.firstOrNull()?.let { u -> RevealDialog(u) { RoadStore.markSeen(context, listOf(u.key)) } }
+    Surprises(st) { RoadStore.markSeen(context, it) }
 }

@@ -23,7 +23,7 @@ import com.vibetraining.assistant.ui.theme.Barlow
 import com.vibetraining.assistant.ui.theme.Lake
 import kotlin.math.cos
 
-/** A small map of the Great Lakes with the road from Montréal to Grant Park. */
+/** A small map of the Great Lakes with the road from Montréal to Chicago. */
 private object Geo {
     const val LON_MIN = -88.4
     const val LON_MAX = -73.2
@@ -95,15 +95,15 @@ fun RoadMap(mapKm: Double, modifier: Modifier = Modifier) {
         stops.filter { it.major }.forEach { s ->
             val o = p(s.lon, s.lat)
             val goal = s == stops.last()
-            val text = if (goal) "GRANT PARK" else s.name.uppercase()
+            val text = s.name.uppercase()
             val layout = measurer.measure(text, if (goal) goalStyle else labelStyle)
-            val below = s.name in setOf("Kingston", "Detroit", "Grant Park")
+            val below = s.name in setOf("Kingston", "Detroit", "Chicago")
             var x = o.x - layout.size.width / 2f
             x = x.coerceIn(2f, size.width - layout.size.width - 2f)
             val y = if (below) o.y + 8f else o.y - layout.size.height - 8f
             drawText(layout, topLeft = Offset(x, y))
         }
-        // Chicago star at Grant Park
+        // Chicago star at the finish
         star(p(stops.last().lon, stops.last().lat), 11f, Lake.Red)
         // The runner
         runner(p(rLon, rLat))

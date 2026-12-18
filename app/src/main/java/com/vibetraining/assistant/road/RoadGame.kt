@@ -11,7 +11,6 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -19,9 +18,9 @@ import kotlin.math.roundToInt
 /*
  * Road to Chicago: the game layer over the Chicago plan.
  *
- *  - Map: run km (from Dec 21, the plan's start) move a runner along the road from
- *    Montréal to Grant Park, 1,380 km. Each settled week's km count times Sarge's pace
- *    for that week (A 1.2, B 1.0, C 0.85, D 0.7); the week in progress counts at 1.0.
+ *  - Map: the runner moves along the road from Montréal to Chicago (1,380 km) with the
+ *    calendar, from the plan's start (Dec 21) to race day (Oct 10), so he arrives on race
+ *    day. Each big city on the way is a milestone, reached on its date.
  *  - Sarge's verdict: every plan week gets a grade once it is over (settled on the
  *    Tuesday, so Monday's Strava sync is in). It rewards what Antoine asked for: no
  *    injury (no big jumps, long run not past the plan), running the planned km, and
@@ -56,7 +55,7 @@ object Route {
         RouteStop("Kalamazoo", 1155.0, 42.29, -85.59),
         RouteStop("Michigan City", 1290.0, 41.71, -86.90),
         RouteStop("Gary", 1335.0, 41.59, -87.35),
-        RouteStop("Grant Park", 1380.0, 41.876, -87.62, true),
+        RouteStop("Chicago", 1380.0, 41.876, -87.62, true),
     )
     val TOTAL: Double = stops.last().km
 
@@ -71,7 +70,51 @@ object Route {
 
     fun nextStop(km: Double): RouteStop? = stops.firstOrNull { it.km > km + 0.01 }
     fun lastStop(km: Double): RouteStop = stops.last { it.km <= km + 0.01 }
+
+    /** Where the runner is on [date]: the share of the days from [start] to [raceDay], along the road. */
+    fun kmOn(date: LocalDate, start: LocalDate, raceDay: LocalDate): Double {
+        val all = ChronoUnit.DAYS.between(start, raceDay)
+        if (all <= 0) return if (date.isBefore(start)) 0.0 else TOTAL
+        val d = ChronoUnit.DAYS.between(start, date).coerceIn(0, all)
+        return TOTAL * d / all
+    }
+
+    /** The first day the runner is at or past [km]. */
+    fun dateAt(km: Double, start: LocalDate, raceDay: LocalDate): LocalDate {
+        val all = ChronoUnit.DAYS.between(start, raceDay)
+        if (all <= 0) return raceDay
+        val d = kotlin.math.ceil(km / TOTAL * all - 1e-9).toLong().coerceIn(0, all)
+        return start.plusDays(d)
+    }
 }
+
+/* ---------------------------------------------------------------- milestones */
+
+/** A big city on the road: reached on its date, for the trip itself, not for training. */
+data class MilestoneDef(val key: String, val city: String, val km: Double, val title: String, val text: String)
+
+object Milestones {
+    val all = listOf(
+        MilestoneDef("montreal", "Montréal", 0.0, "On the road",
+            "Day one. You leave Montréal on the 401, 1,380 km and one race day from Chicago."),
+        MilestoneDef("kingston", "Kingston", 290.0, "Kingston",
+            "290 km in. The old stone city where Lake Ontario starts, and the Thousand Islands just behind you."),
+        MilestoneDef("toronto", "Toronto", 550.0, "Toronto",
+            "550 km in, the biggest city on the road. The CN Tower waves you past the lake shore."),
+        MilestoneDef("detroit", "Detroit", 935.0, "Detroit",
+            "Over the Ambassador Bridge and into Michigan. Two thirds of the road done, and one more time zone to go."),
+        MilestoneDef("chicago", "Chicago", 1380.0, "Chicago",
+            "1,380 km from home. It's race day: the start line is in Grant Park."),
+    )
+
+    fun byKey(key: String) = all.firstOrNull { it.key == key }
+}
+
+@Serializable
+data class SavedMilestone(val key: String, val on: String, val seen: Boolean = false, val savedAt: Long = 0)
+
+/** A milestone as the screen shows it: reached on [on], or due on [due]. */
+data class MilestoneView(val def: MilestoneDef, val reached: Boolean, val on: LocalDate)
 
 /* ---------------------------------------------------------------- grades */
 
@@ -81,18 +124,6 @@ object Grade {
         score >= 72 -> "B"
         score >= 55 -> "C"
         else -> "D"
-    }
-    fun pace(grade: String) = when (grade) {
-        "A" -> 1.2
-        "B" -> 1.0
-        "C" -> 0.85
-        else -> 0.7
-    }
-    fun paceLabel(grade: String) = when (grade) {
-        "A" -> "×1.2 pace"
-        "B" -> "×1.0 pace"
-        "C" -> "×0.85 pace"
-        else -> "×0.7 pace"
     }
 }
 
@@ -257,7 +288,6 @@ data class RoadStats(
     val longestRun: Double,
     val hillyRun: Boolean,
     val nightRun: Boolean,
-    val mapKm: Double,
     val bossesWon: Int,
 )
 
@@ -282,7 +312,7 @@ object Unlocks {
         UnlockDef("chaser_oni", UnlockKind.CHASER, "oni", "Oni rider", false,
             "A 16 km run. The oni rider wants a race.") { it.longestRun >= 16.0 },
         UnlockDef("rider_lakefront", UnlockKind.RIDER, "lakefront", "Lakefront kit", false,
-            "You ran your way to Toronto. A Lakefront kit in Chicago flag colours is waiting.") { it.mapKm >= 550.0 },
+            "550 km run since training started. A Lakefront kit in Chicago flag colours is waiting.") { it.runKm >= 550.0 },
         UnlockDef("rider_climber", UnlockKind.RIDER, "climber", "Polka dot climber", false,
             "A run with 150 m of climbing. The polka dot jersey is yours.") { it.hillyRun },
         UnlockDef("rider_bleu", UnlockKind.RIDER, "bleu", "Montréal bleu", false,
@@ -292,9 +322,9 @@ object Unlocks {
         UnlockDef("coach_gold", UnlockKind.COACH, "sarge_gold", "Golden Sarge", true,
             "Eight weeks with two lifts. Sarge got a gold tracksuit, in every city.") { it.twoLiftWeeks >= 8 },
         UnlockDef("chaser_dragon", UnlockKind.CHASER, "dragon", "Neon dragon", true,
-            "You crossed into Detroit. The neon dragon now flies after you.") { it.mapKm >= 935.0 },
-        UnlockDef("rider_champion", UnlockKind.RIDER, "champion", "Grant Park gold", true,
-            "You reached Grant Park. The all-gold finisher kit, cape included.") { it.mapKm >= Route.TOTAL },
+            "935 km run. The neon dragon now flies after you.") { it.runKm >= 935.0 },
+        UnlockDef("rider_champion", UnlockKind.RIDER, "champion", "Chicago gold", true,
+            "1,380 km run, the whole road from Montréal to Chicago on your own feet. The all-gold finisher kit, cape included.") { it.runKm >= Route.TOTAL },
     )
 
     fun byKey(key: String) = all.firstOrNull { it.key == key }
@@ -314,14 +344,15 @@ data class RoadSave(
     val verdicts: List<SavedVerdict> = emptyList(),
     val bosses: List<SavedBoss> = emptyList(),
     val unlocks: List<SavedUnlock> = emptyList(),
+    val milestones: List<SavedMilestone> = emptyList(),
 )
 
 data class RoadState(
     val start: LocalDate,
     val started: Boolean,
+    /** Where the runner is on the road today, from the date. */
     val mapKm: Double,
-    /** Map km still provisional: this week's run km, counted at 1.0 until Sarge grades it. */
-    val provisionalKm: Double,
+    val raceDay: LocalDate,
     val xp: Int,
     val level: Int,
     val levelFloor: Int,
@@ -336,13 +367,17 @@ data class RoadState(
     val rules: RoadRules = RoadRules(version = -1),
     /** Weeks in a row, as of the last graded week: "plan", "lifts", "runs". */
     val streaks: Map<String, Int> = emptyMap(),
+    /** Every milestone on the road, in order, reached or not. */
+    val milestones: List<MilestoneView> = emptyList(),
+    /** Milestones reached and not shown yet, oldest first. */
+    val unseenMilestones: List<MilestoneDef> = emptyList(),
 ) {
     val arrived: Boolean get() = mapKm >= Route.TOTAL
-    val laps: Int get() = if (arrived) floor((mapKm - Route.TOTAL) / 42.195).toInt() else 0
 
     companion object {
-        fun empty(start: LocalDate) = RoadState(
-            start, false, 0.0, 0.0, 0, 1, 0, RoadRules().pointsFor(2), null, emptyList(), null, emptyList(), emptySet(), emptyList(),
+        fun empty(start: LocalDate, raceDay: LocalDate = ChicagoPlan.builtIn.raceDay) = RoadState(
+            start, false, 0.0, raceDay, 0, 1, 0, RoadRules().pointsFor(2), null, emptyList(), null, emptyList(), emptySet(), emptyList(),
+            milestones = Milestones.all.map { MilestoneView(it, false, Route.dateAt(it.km, start, raceDay)) },
         )
     }
 }
@@ -535,7 +570,7 @@ object RoadGame {
         return when {
             ratio > 1.2 || jumped -> pick(
                 "Too much, too soon. ${k(d.km)} km against ${k(t.km)} planned. Rest is training too.",
-                "Easy, hotshot. ${k(d.km)} km when the plan said ${k(t.km)}. Injured runners don't reach Grant Park.",
+                "Easy, hotshot. ${k(d.km)} km when the plan said ${k(t.km)}. Injured runners don't reach Chicago.",
             )
             h.anyDrinks && (h.drinks > rules.drinks.weekMax || h.heavyDays > 0) -> pick(
                 "${h.drinks} drinks this week. Legs don't recover on beer, recruit.",
@@ -606,14 +641,14 @@ object RoadGame {
         val runs = activities.filter { it.isRun && it.km >= 1.0 && !it.date.isBefore(start) && !it.date.isAfter(today) }
         val gymDays = (gymSessionDates + activities.filter { it.isStrength }.map { it.date })
             .filter { !it.isBefore(start) && !it.isAfter(today) }.toSet()
-        if (today.isBefore(start)) return RoadState.empty(start).copy(rules = rules, levelNext = rules.pointsFor(2)) to saved
+        val roadStart = plan.start
+        val raceDay = plan.raceDay
+        if (today.isBefore(start)) return RoadState.empty(roadStart, raceDay).copy(rules = rules, levelNext = rules.pointsFor(2)) to saved
 
         val savedV = saved.verdicts.associateBy { it.n }.toMutableMap()
         val thisMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val weekCount = ChronoUnit.WEEKS.between(start, thisMonday).toInt() + 1
         val weeks = mutableListOf<WeekVerdict>()
-        var mapKm = 0.0
-        var provisional = 0.0
         var current: WeekVerdict? = null
         val recentKm = ArrayDeque<Double>()
         var recentLongest = 0.0
@@ -663,8 +698,6 @@ object RoadGame {
                 }
             }
             weekPointsTotal += verdict.points.total
-            if (verdict.settled) mapKm += verdict.done.km * Grade.pace(verdict.grade)
-            else { mapKm += verdict.done.km; provisional += verdict.done.km }
             if (isCurrent) current = verdict else weeks += verdict
             recentKm.addLast(verdict.done.km); if (recentKm.size > 4) recentKm.removeFirst()
             recentLongest = max(recentLongest, verdict.done.longest)
@@ -738,17 +771,28 @@ object RoadGame {
             longestRun = runs.maxOfOrNull { it.km } ?: 0.0,
             hillyRun = runs.any { it.elevM >= 150.0 },
             nightRun = runs.any { startHour(it.start)?.let { h -> h < 6.5 || h >= 20.5 } == true },
-            mapKm = mapKm,
             bossesWon = bosses.values.count { it.status == "won" },
         )
         val unlocks = saved.unlocks.associateBy { it.key }.toMutableMap()
         Unlocks.all.forEach { u -> if (u.key !in unlocks && u.earned(stats)) unlocks[u.key] = SavedUnlock(u.key, today.toString(), false, now) }
 
+        // The road follows the calendar; each big city is reached on its date.
+        val mapKm = Route.kmOn(today, roadStart, raceDay)
+        val miles = saved.milestones.associateBy { it.key }.toMutableMap()
+        Milestones.all.forEach { m ->
+            val due = Route.dateAt(m.km, roadStart, raceDay)
+            if (m.key !in miles && !today.isBefore(due)) miles[m.key] = SavedMilestone(m.key, due.toString(), false, now)
+        }
+        val milestoneViews = Milestones.all.map { m ->
+            val s = miles[m.key]
+            MilestoneView(m, s != null, s?.let { LocalDate.parse(it.on) } ?: Route.dateAt(m.km, roadStart, raceDay))
+        }
+
         val state = RoadState(
             start = start,
             started = true,
             mapKm = mapKm,
-            provisionalKm = provisional,
+            raceDay = raceDay,
             xp = xp,
             level = level,
             levelFloor = rules.pointsFor(level),
@@ -761,11 +805,14 @@ object RoadGame {
             unseen = unlocks.values.filter { !it.seen }.sortedBy { it.on }.mapNotNull { Unlocks.byKey(it.key) },
             rules = rules,
             streaks = streak.toMap(),
+            milestones = milestoneViews,
+            unseenMilestones = miles.values.filter { !it.seen }.sortedBy { it.on }.mapNotNull { Milestones.byKey(it.key) },
         )
         val save = RoadSave(
             verdicts = savedV.values.sortedBy { it.n },
             bosses = bosses.values.sortedBy { it.level },
             unlocks = unlocks.values.sortedBy { it.on },
+            milestones = miles.values.sortedBy { it.on },
         )
         return state to save
     }

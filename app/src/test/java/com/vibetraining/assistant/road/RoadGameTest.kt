@@ -39,6 +39,41 @@ class RoadGameTest {
     }
 
     @Test
+    fun theRunnerFollowsTheCalendarAndCitiesAreMilestones() {
+        val race = plan.raceDay
+        assertEquals(0.0, Route.kmOn(start, start, race), 0.001)
+        assertEquals(Route.TOTAL, Route.kmOn(race, start, race), 0.001)
+        assertEquals(Route.TOTAL, Route.kmOn(race.plusDays(5), start, race), 0.001)
+        // Same date, no runs or lots of runs: same place on the road.
+        val day = LocalDate.of(2027, 3, 1)
+        val (idle, _) = RoadGame.compute(day, emptyList(), emptyList(), plan, ChicagoOverrides(), RoadSave())
+        val busy = (1..10).flatMap { week(it, listOf(0 to 10.0, 2 to 10.0, 4 to 15.0), listOf(1, 3)) }
+        val (keen, save) = RoadGame.compute(day, busy, emptyList(), plan, ChicagoOverrides(), RoadSave())
+        assertEquals(idle.mapKm, keen.mapKm, 0.001)
+        assertEquals(Route.kmOn(day, start, race), keen.mapKm, 0.001)
+        // Montréal and Kingston are reached by Mar 1, Toronto not yet; each on its own date.
+        val reached = keen.milestones.filter { it.reached }.map { it.def.key }
+        assertEquals(listOf("montreal", "kingston"), reached)
+        assertEquals(start, keen.milestones.first().on)
+        assertEquals(Route.dateAt(290.0, start, race), keen.milestones[1].on)
+        assertEquals(listOf("montreal", "kingston"), keen.unseenMilestones.map { it.key })
+        assertEquals(2, save.milestones.size)
+        // The end of the road is Chicago, reached on race day.
+        assertEquals("Chicago", Route.stops.last().name)
+        assertEquals(race, keen.milestones.last().on)
+        val (raceDay, _) = RoadGame.compute(race, emptyList(), emptyList(), plan, ChicagoOverrides(), save)
+        assertTrue(raceDay.arrived)
+        assertTrue(raceDay.milestones.all { it.reached })
+        // Shown ones stay shown.
+        val seen = save.copy(milestones = save.milestones.map { it.copy(seen = true) })
+        val (after, _) = RoadGame.compute(day, busy, emptyList(), plan, ChicagoOverrides(), seen)
+        assertTrue(after.unseenMilestones.isEmpty())
+        // Merge keeps a milestone seen on either copy.
+        val merged = RoadStore.merge(save, seen)
+        assertTrue(merged.milestones.all { it.seen })
+    }
+
+    @Test
     fun tooMuchTooSoonIsMarkedDown() {
         val acts = week(1, listOf(0 to 5.0, 2 to 5.0, 4 to 5.0), listOf(1, 3)) +
             week(2, listOf(0 to 12.0, 2 to 12.0, 4 to 22.0, 6 to 10.0), listOf(1, 3))
