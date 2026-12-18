@@ -27,7 +27,7 @@ import java.time.LocalDate
 object RoadStore {
     const val FILE = "road_to_chicago.json"
 
-    private val _state = MutableStateFlow(RoadState.empty(ChicagoPlan.state.value.start))
+    private val _state = MutableStateFlow(RoadState.empty(ChicagoPlan.state.value.start, ChicagoPlan.state.value.raceDay))
     val state: StateFlow<RoadState> = _state.asStateFlow()
 
     private var saved = RoadSave()
@@ -91,9 +91,15 @@ object RoadStore {
         init(context)
         val now = System.currentTimeMillis()
         synchronized(this) {
-            saved = saved.copy(unlocks = saved.unlocks.map { if (it.key in keys) it.copy(seen = true, savedAt = now) else it })
+            saved = saved.copy(
+                unlocks = saved.unlocks.map { if (it.key in keys) it.copy(seen = true, savedAt = now) else it },
+                milestones = saved.milestones.map { if (it.key in keys) it.copy(seen = true, savedAt = now) else it },
+            )
         }
-        _state.value = _state.value.copy(unseen = _state.value.unseen.filter { it.key !in keys })
+        _state.value = _state.value.copy(
+            unseen = _state.value.unseen.filter { it.key !in keys },
+            unseenMilestones = _state.value.unseenMilestones.filter { it.key !in keys },
+        )
         write()
         scope.launch { runCatching { push(context) } }
     }
@@ -122,10 +128,14 @@ object RoadStore {
         val u = (a.unlocks + b.unlocks).groupBy { it.key }.map { (_, l) ->
             l.minByOrNull { it.on }!!.copy(seen = l.any { it.seen }, savedAt = l.maxOf { it.savedAt })
         }
+        val m = (a.milestones + b.milestones).groupBy { it.key }.map { (_, l) ->
+            l.minByOrNull { it.on }!!.copy(seen = l.any { it.seen }, savedAt = l.maxOf { it.savedAt })
+        }
         return RoadSave(
             verdicts = v.sortedBy { it.n },
             bosses = bs.sortedBy { it.level },
             unlocks = u.sortedBy { it.on },
+            milestones = m.sortedBy { it.on },
         )
     }
 

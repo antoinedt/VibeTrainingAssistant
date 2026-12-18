@@ -56,7 +56,7 @@ object BikeRiders {
         "lakefront" to "Lakefront kit",
         "climber" to "Polka dot climber",
         "bleu" to "Montréal bleu",
-        "champion" to "Grant Park gold",
+        "champion" to "Chicago gold",
     )
     const val DEFAULT = "redteam"
     /** A saved key from an older build may name a rider that is gone: fall back to the first one. */

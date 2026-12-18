@@ -18,6 +18,8 @@ import com.vibetraining.assistant.ui.theme.Lake
 import com.vibetraining.assistant.ui.theme.LakeNumber
 import com.vibetraining.assistant.ui.theme.SectionLabel
 import com.vibetraining.assistant.ui.theme.ScreenTitle
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -346,7 +348,12 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
                 )
             }
             dayActs.forEach { a ->
-                ItemRow(colorFor(a), outlined = false, title = a.name.ifBlank { a.sport }, detail = "${a.sport} · ${activityLine(a)}")
+                val onStrava = a.id > 0
+                ItemRow(
+                    colorFor(a), outlined = false, title = a.name.ifBlank { a.sport },
+                    detail = "${a.sport} · ${activityLine(a)}" + if (onStrava) " · tap to open in Strava" else "",
+                    onClick = if (onStrava) ({ openInStrava(context, a.id) }) else null
+                )
             }
             dayGym.forEach { g ->
                 ItemRow(
@@ -531,6 +538,23 @@ private fun SummaryStat(label: String, value: String, sub: String) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = LakeNumber.Large)
         if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** Opens a Strava activity in the Strava app when it is installed, else on strava.com. */
+private fun openInStrava(context: Context, id: Long) {
+    val web = Uri.parse("https://www.strava.com/activities/$id")
+    val tries = listOf(
+        Intent(Intent.ACTION_VIEW, Uri.parse("strava://activities/$id")).setPackage("com.strava"),
+        Intent(Intent.ACTION_VIEW, web).setPackage("com.strava"),
+        Intent(Intent.ACTION_VIEW, web),
+    )
+    for (i in tries) {
+        try {
+            context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (_: ActivityNotFoundException) {
+        }
     }
 }
 
