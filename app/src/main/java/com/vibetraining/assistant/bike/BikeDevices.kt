@@ -4,8 +4,12 @@ import android.content.Context
 import com.vibetraining.assistant.bike.ble.HeartRateManager
 import com.vibetraining.assistant.bike.ble.TrainerConnectionManager
 import com.vibetraining.assistant.bike.ble.ZwiftClickManager
-import com.vibetraining.assistant.bike.garmin.GarminRepository
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.vibetraining.assistant.data.dataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * App-wide Bluetooth connections for the indoor bike section, so the trainer,
@@ -16,7 +20,6 @@ object BikeDevices {
     lateinit var trainer: TrainerConnectionManager; private set
     lateinit var heartRate: HeartRateManager; private set
     lateinit var click: ZwiftClickManager; private set
-    lateinit var garmin: GarminRepository; private set
 
     fun init(context: Context) {
         if (ready) return
@@ -26,7 +29,16 @@ object BikeDevices {
             trainer = TrainerConnectionManager(app)
             heartRate = HeartRateManager(app)
             click = ZwiftClickManager(app)
-            garmin = GarminRepository(app.dataStore)
+            // Rides now go to Garmin through Garmin's own Import page, so drop any
+            // token left by the old direct-upload login.
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    app.dataStore.edit {
+                        it.remove(stringPreferencesKey("garmin_oauth_token"))
+                        it.remove(stringPreferencesKey("garmin_oauth_secret"))
+                    }
+                }
+            }
             ready = true
         }
     }
