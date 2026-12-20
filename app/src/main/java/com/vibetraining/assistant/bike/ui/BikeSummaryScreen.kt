@@ -45,7 +45,14 @@ import com.vibetraining.assistant.bike.data.BikeChicagoLog
 import com.vibetraining.assistant.bike.data.BikeStrava
 import com.vibetraining.assistant.bike.data.StravaUploadResult
 import com.vibetraining.assistant.bike.export.TcxWriter
-import com.vibetraining.assistant.bike.garmin.GarminUploadResult
+import com.vibetraining.assistant.bike.export.FitWriter
+import com.vibetraining.assistant.bike.garmin.GarminImport
+import com.vibetraining.assistant.bike.garmin.GarminImportScreen
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.vibetraining.assistant.bike.session.BlockKind
 import com.vibetraining.assistant.bike.session.IndoorRideEngine
 import com.vibetraining.assistant.bike.session.StepStatus
@@ -60,7 +67,6 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val s by engine.state.collectAsState()
-    val garminConnected by BikeDevices.garmin.isConnected.collectAsState(initial = false)
     val points = remember { engine.recorder.snapshot() }
     val startMillis = remember { engine.recorder.startTimeMillis }
     val name = remember { engine.workout.name }
@@ -76,6 +82,7 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
     var stravaMsg by remember { mutableStateOf<String?>(null) }
     var logMsg by remember { mutableStateOf<String?>(null) }
     var garminMsg by remember { mutableStateOf<String?>(null) }
+    var garminFile by remember { mutableStateOf<File?>(null) }
     var stravaId by remember { mutableStateOf<Long?>(null) }
 
     val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.garmin.tcx+xml")) { uri ->
@@ -150,29 +157,30 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
             )
             stravaMsg?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             logMsg?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (garminConnected) {
-                OutlinedButton(
-                    onClick = {
-                        garminMsg = "Uploading to Garmin…"
-                        scope.launch {
-                            garminMsg = when (val r = BikeDevices.garmin.upload("$fileBase.tcx", tcx.toByteArray())) {
-                                is GarminUploadResult.Success -> "On Garmin Connect."
-                                GarminUploadResult.Duplicate -> "Already on Garmin Connect."
-                                GarminUploadResult.NotConnected -> "Connect Garmin on the Indoor bike page first."
-                                is GarminUploadResult.Error -> "Garmin: ${r.message}"
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) { Text("UPLOAD TO GARMIN", fontFamily = com.vibetraining.assistant.ui.theme.Barlow, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-                garminMsg?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
+            OutlinedButton(
+                onClick = {
+                    garminMsg = null
+                    scope.launch {
+                        val f = GarminImport.rideFile(context, fileBase)
+                        val ok = withContext(Dispatchers.IO) { runCatching { FitWriter.write(f, points) }.isSuccess }
+                        if (ok) garminFile = f else garminMsg = "Couldn't make the ride file for Garmin."
+                    }
+                },
+                enabled = points.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = MaterialTheme.shapes.medium,
+            ) { Text("SEND TO GARMIN", fontFamily = com.vibetraining.assistant.ui.theme.Barlow, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+            garminMsg?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             SecondaryButton("Save the TCX file", onClick = { saveFile.launch("$fileBase.tcx") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
             TextButton(onClick = onDone, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
                 Text(if (saved) "Done" else "Close without saving")
             }
+        }
+    }
+    garminFile?.let { f ->
+        Dialog(onDismissRequest = { garminFile = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            GarminImportScreen(rideFile = f, onClose = { garminFile = null; garminMsg = "Check Garmin Connect for the ride." })
         }
     }
 }

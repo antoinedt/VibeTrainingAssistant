@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Ride files waiting to be imported into Garmin Connect. -->
+    <cache-path name="garmin" path="garmin/" />
+</paths>

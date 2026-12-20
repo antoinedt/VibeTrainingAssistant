@@ -71,7 +71,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.vibetraining.assistant.bike.BikeDevices
 import com.vibetraining.assistant.bike.ble.TrainerConnectionState
@@ -79,7 +78,9 @@ import com.vibetraining.assistant.bike.data.BikeSettings
 import com.vibetraining.assistant.bike.data.BikeSettingsStore
 import com.vibetraining.assistant.bike.data.BikeThemes
 import com.vibetraining.assistant.bike.data.BikeRiders
-import com.vibetraining.assistant.bike.garmin.GarminLoginResult
+import com.vibetraining.assistant.bike.garmin.GarminImportScreen
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.vibetraining.assistant.bike.session.ChicagoBikeSessions
 import com.vibetraining.assistant.bike.session.ResistanceMode
 import com.vibetraining.assistant.bike.session.Workout
@@ -109,7 +110,6 @@ fun BikeSetupScreen(
     val hrState by BikeDevices.heartRate.connectionState.collectAsState()
     val hr by BikeDevices.heartRate.heartRate.collectAsState()
     val clickState by BikeDevices.click.connectionState.collectAsState()
-    val garminConnected by BikeDevices.garmin.isConnected.collectAsState(initial = false)
     var showGarmin by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     val road by RoadStore.state.collectAsState()
@@ -239,12 +239,11 @@ fun BikeSetupScreen(
                             Column(Modifier.weight(1f)) {
                                 Text("Garmin Connect", fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    if (garminConnected) "Connected" else "Not connected",
+                                    "Send each ride from the Ride done screen",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (garminConnected) TextButton(onClick = { scope.launch { BikeDevices.garmin.disconnect() } }) { Text("Disconnect") }
-                            else TextButton(onClick = { showGarmin = true }) { Text("Connect") }
+                            TextButton(onClick = { showGarmin = true }) { Text("Sign in") }
                         }
                     }
                 }
@@ -311,7 +310,11 @@ fun BikeSetupScreen(
             dismissButton = { TextButton(onClick = { showProfile = false }) { Text("Cancel") } },
         )
     }
-    if (showGarmin) GarminLoginDialog { showGarmin = false }
+    if (showGarmin) {
+        Dialog(onDismissRequest = { showGarmin = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            GarminImportScreen(rideFile = null, onClose = { showGarmin = false })
+        }
+    }
 }
 
 @Composable
@@ -397,49 +400,3 @@ private fun WorkoutRow(w: Workout, badge: String?, selected: Boolean, onClick: (
     }
 }
 
-@Composable
-private fun GarminLoginDialog(onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var mfa by remember { mutableStateOf("") }
-    var needMfa by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Connect Garmin") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "Your Garmin login is used once to get a token kept only on this phone. Garmin has no official upload service, so this can stop working if Garmin changes its site.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(email, { email = it }, label = { Text("Garmin email") }, singleLine = true, enabled = !needMfa && !busy)
-                OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true,
-                    enabled = !needMfa && !busy, visualTransformation = PasswordVisualTransformation())
-                if (needMfa) OutlinedTextField(mfa, { mfa = it }, label = { Text("Code from Garmin") }, singleLine = true, enabled = !busy)
-                status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !busy && (if (needMfa) mfa.isNotBlank() else email.isNotBlank() && password.isNotBlank()),
-                onClick = {
-                    busy = true; status = "Connecting…"
-                    scope.launch {
-                        val r = if (needMfa) BikeDevices.garmin.submitMfa(mfa) else BikeDevices.garmin.beginLogin(email, password)
-                        busy = false
-                        when (r) {
-                            is GarminLoginResult.Success -> { Toast.makeText(context, "Connected to Garmin", Toast.LENGTH_SHORT).show(); onDismiss() }
-                            GarminLoginResult.MfaRequired -> { needMfa = true; status = "Enter the code Garmin just sent you." }
-                            is GarminLoginResult.Error -> status = r.message
-                        }
-                    }
-                },
-            ) { Text(if (needMfa) "Verify" else "Connect") }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
-    )
-}
