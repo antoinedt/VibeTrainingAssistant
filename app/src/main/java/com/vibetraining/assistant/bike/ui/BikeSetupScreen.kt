@@ -164,7 +164,15 @@ fun BikeSetupScreen(
                         Text("Devices", fontWeight = FontWeight.SemiBold)
                         DeviceRow("Trainer", if (trainerState == TrainerConnectionState.Connected) trainerName ?: "Connected" else "Not connected (demo ride)", onScanTrainer)
                         DeviceRow("Heart rate", if (hrState == TrainerConnectionState.Connected) (if (hr > 0) "$hr bpm" else "Connected") else "Not connected", onScanHr)
-                        DeviceRow("Zwift Click", if (clickState == TrainerConnectionState.Connected) "Connected" else "Not connected", onScanClick)
+                        DeviceRow(
+                            "Zwift Click",
+                            when (clickState) {
+                                TrainerConnectionState.Connected -> "Connected"
+                                TrainerConnectionState.Connecting -> "Asleep, press a button on it"
+                                else -> "Not connected"
+                            },
+                            onScanClick,
+                        )
                     }
                 }
             }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -111,6 +112,9 @@ fun GarminImportScreen(rideFile: File?, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        // Same as GameView: left at WRAP_CONTENT, the page is laid out with no height
+                        // and Garmin shows its top bar over a white screen.
+                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.allowFileAccess = false
@@ -157,8 +161,8 @@ fun GarminImportScreen(rideFile: File?, onClose: () -> Unit) {
 }
 
 object GarminImport {
-    const val IMPORT_URL = "https://connect.garmin.com/modern/import-data"
-    const val SIGN_IN_URL = "https://connect.garmin.com/modern/"
+    const val IMPORT_URL = "https://connect.garmin.com/app/import-data"
+    const val SIGN_IN_URL = "https://connect.garmin.com/app/"
 
     fun isGarminHost(host: String?): Boolean {
         val h = host?.lowercase() ?: return false

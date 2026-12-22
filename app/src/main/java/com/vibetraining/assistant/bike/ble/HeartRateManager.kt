@@ -11,7 +11,7 @@ import java.util.UUID
  * publishes the live heart rate. Independent of the trainer so any HRM works.
  */
 class HeartRateManager(appContext: Context) :
-    SimpleBleSensor(appContext, HEART_RATE_SERVICE) {
+    SimpleBleSensor(appContext, listOf(HEART_RATE_SERVICE)) {
 
     private val _heartRate = MutableStateFlow(0)
     val heartRate: StateFlow<Int> = _heartRate.asStateFlow()

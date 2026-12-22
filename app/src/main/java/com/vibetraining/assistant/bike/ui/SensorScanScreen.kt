@@ -51,7 +51,7 @@ import com.vibetraining.assistant.bike.ble.TrainerConnectionState
 /** Scan for and connect one Bluetooth device: trainer, heart-rate strap or Zwift Click. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SensorScanScreen(title: String, subtitle: String, sensor: BleSensor, onBack: () -> Unit) {
+fun SensorScanScreen(title: String, subtitle: String, sensor: BleSensor, connectedNote: String? = null, onBack: () -> Unit) {
     val state by sensor.connectionState.collectAsState()
     val discovered by sensor.discovered.collectAsState()
     val connectedName by sensor.connectedDeviceName.collectAsState()
@@ -63,7 +63,7 @@ fun SensorScanScreen(title: String, subtitle: String, sensor: BleSensor, onBack:
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         granted = r.values.all { it }
-        if (granted) sensor.startScan()
+        if (granted && sensor.connectionState.value != TrainerConnectionState.Connected) sensor.startScan()
     }
     LaunchedEffect(Unit) { launcher.launch(perms) }
     DisposableEffect(Unit) { onDispose { sensor.stopScan() } }
@@ -84,6 +84,9 @@ fun SensorScanScreen(title: String, subtitle: String, sensor: BleSensor, onBack:
                 },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (state == TrainerConnectionState.Connected && connectedNote != null) {
+                Text(connectedNote, fontWeight = FontWeight.SemiBold)
+            }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state == TrainerConnectionState.Scanning || state == TrainerConnectionState.Connecting) {

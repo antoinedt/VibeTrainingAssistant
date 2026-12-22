@@ -30,7 +30,7 @@ import java.util.UUID
 @SuppressLint("MissingPermission")
 abstract class SimpleBleSensor(
     private val appContext: Context,
-    private val scanServiceUuid: UUID,
+    private val scanServiceUuids: List<UUID>,
 ) : BleSensor {
 
     private val bluetoothManager =
@@ -49,12 +49,26 @@ abstract class SimpleBleSensor(
     private var gatt: BluetoothGatt? = null
     private val opQueue = ArrayDeque<() -> Unit>()
     private var opInFlight = false
+    /** The sensor finished connecting and nobody disconnected it since. */
+    @Volatile private var established = false
+    /** The state to go back to when a scan ends without connecting anything new. */
+    private var beforeScan = TrainerConnectionState.Idle
+
+    /** Wait for the sensor and connect again when it drops the link by itself. */
+    protected open val reconnects: Boolean = false
 
     /** Characteristics (by service+characteristic) to subscribe to on connect. */
     protected abstract val subscriptions: List<Subscription>
 
     /** Called once subscriptions are set up, e.g. to send a handshake. */
     protected open fun onConnected(gatt: BluetoothGatt) {}
+
+    /** Called when the link ends, whoever ended it. */
+    protected open fun onDisconnected() {}
+
+    /** The name to list a scanned device under, or null to leave it out. */
+    protected open fun scanName(result: ScanResult): String? =
+        result.device.name ?: result.scanRecord?.deviceName
 
     /** Delivered for every notification on a subscribed characteristic. */
     protected abstract fun onNotification(characteristic: UUID, value: ByteArray)
@@ -66,7 +80,7 @@ abstract class SimpleBleSensor(
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val device = result.device
-            val name = device.name ?: result.scanRecord?.deviceName ?: return
+            val name = scanName(result) ?: return
             val entry = DiscoveredTrainer(device.address, name, result.rssi)
             if (_discovered.value.none { it.address == entry.address }) {
                 _discovered.value = _discovered.value + entry
@@ -83,11 +97,12 @@ abstract class SimpleBleSensor(
             _connectionState.value = TrainerConnectionState.Failed
             return
         }
+        // Android refuses to start a scan that is already running.
+        stopScan()
         _discovered.value = emptyList()
+        beforeScan = _connectionState.value
         _connectionState.value = TrainerConnectionState.Scanning
-        val filters = listOf(
-            ScanFilter.Builder().setServiceUuid(ParcelUuid(scanServiceUuid)).build(),
-        )
+        val filters = scanServiceUuids.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() }
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
@@ -97,7 +112,7 @@ abstract class SimpleBleSensor(
     override fun stopScan() {
         adapter?.bluetoothLeScanner?.stopScan(scanCallback)
         if (_connectionState.value == TrainerConnectionState.Scanning) {
-            _connectionState.value = TrainerConnectionState.Idle
+            _connectionState.value = if (established) beforeScan else TrainerConnectionState.Idle
         }
     }
 
@@ -106,21 +121,28 @@ abstract class SimpleBleSensor(
     override fun connect(address: String) {
         stopScan()
         val device = adapter?.getRemoteDevice(address) ?: return
+        endLink()
         _connectionState.value = TrainerConnectionState.Connecting
-        _connectedDeviceName.value = device.name
-        resetState()
+        _connectedDeviceName.value = _discovered.value.firstOrNull { it.address == address }?.name ?: device.name
         gatt = device.connectGatt(appContext, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
     }
 
     override fun disconnect() {
-        gatt?.disconnect()
-        gatt?.close()
-        resetState()
-        gatt = null
+        endLink()
         _connectionState.value = TrainerConnectionState.Disconnected
         _connectedDeviceName.value = null
     }
 
+    private fun endLink() {
+        established = false
+        gatt?.disconnect()
+        gatt?.close()
+        gatt = null
+        resetState()
+        onDisconnected()
+    }
+
+    @Synchronized
     private fun resetState() {
         opQueue.clear()
         opInFlight = false
@@ -131,7 +153,15 @@ abstract class SimpleBleSensor(
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> g.discoverServices()
                 BluetoothProfile.STATE_DISCONNECTED -> {
-                    _connectionState.value = TrainerConnectionState.Disconnected
+                    resetState()
+                    onDisconnected()
+                    if (reconnects && established) {
+                        // Connects again as soon as the sensor wakes up and advertises.
+                        _connectionState.value = TrainerConnectionState.Connecting
+                        g.connect()
+                    } else {
+                        _connectionState.value = TrainerConnectionState.Disconnected
+                    }
                 }
             }
         }
@@ -141,12 +171,18 @@ abstract class SimpleBleSensor(
                 _connectionState.value = TrainerConnectionState.Failed
                 return
             }
-            subscriptions.forEach { sub ->
-                g.getService(sub.service)?.getCharacteristic(sub.characteristic)?.let { ch ->
-                    enqueue { subscribe(g, ch, sub.indicate) }
-                }
+            val found = subscriptions.mapNotNull { sub ->
+                g.getService(sub.service)?.getCharacteristic(sub.characteristic)?.let { it to sub.indicate }
             }
+            if (found.isEmpty()) {
+                // Nothing here to listen to, so don't claim to be connected.
+                endLink()
+                _connectionState.value = TrainerConnectionState.Failed
+                return
+            }
+            found.forEach { (ch, indicate) -> enqueue { subscribe(g, ch, indicate) } }
             runQueue()
+            established = true
             _connectionState.value = TrainerConnectionState.Connected
             onConnected(g)
         }
@@ -186,8 +222,10 @@ abstract class SimpleBleSensor(
 
     // --------------------------------------------------------------- GATT queue
 
+    @Synchronized
     private fun enqueue(op: () -> Unit) { opQueue.add(op) }
 
+    @Synchronized
     private fun runQueue() {
         if (opInFlight) return
         val next = opQueue.poll() ?: return
@@ -195,6 +233,7 @@ abstract class SimpleBleSensor(
         next()
     }
 
+    @Synchronized
     private fun operationCompleted() {
         opInFlight = false
         runQueue()
@@ -213,12 +252,16 @@ abstract class SimpleBleSensor(
         } else {
             BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         }
-        g.writeDescriptor(cccd)
+        if (!g.writeDescriptor(cccd)) operationCompleted()
     }
 
     @Suppress("DEPRECATION")
     private fun performWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, payload: ByteArray) {
-        ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        ch.writeType = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0) {
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        } else {
+            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        }
         ch.value = payload
         if (!g.writeCharacteristic(ch)) operationCompleted()
     }
