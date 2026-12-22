@@ -35,7 +35,12 @@ PY
 }
 down() { adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H*3/10)) 400; sleep 2; }
 back() { adb shell input keyevent 4; sleep 2; }
-gym() { adb shell am force-stop $PKG; launch; tap "Wait" || true; tap "Later" || true; sleep 2; tap "GYM"; sleep 3; }
+gym() {
+  adb shell am force-stop $PKG; launch; tap "Wait" || true; tap "Later" || true; sleep 2
+  # dismiss any Road to Chicago milestone cards first
+  for i in 1 2 3 4 5 6; do tap "ONWARD" || tap "NICE" || tap "LET'S RUN" || break; sleep 2; done
+  tap "GYM" || { down; tap "GYM" || { down; tap "GYM"; }; }; sleep 3
+}
 
 tour() {
   gym
