@@ -39,7 +39,7 @@ gym() {
   adb shell am force-stop $PKG; launch; tap "Wait" || true; tap "Later" || true; sleep 2
   # dismiss any Road to Chicago milestone cards first
   for i in 1 2 3 4 5 6; do tap "ONWARD" || tap "NICE" || tap "LET'S RUN" || break; sleep 2; done
-  tap "GYM" || { down; tap "GYM" || { down; tap "GYM"; }; }; sleep 3
+  for i in 1 2 3 4 5 6 7 8; do tap "GYM" && break; down; done; sleep 3
 }
 
 tour() {
@@ -59,7 +59,7 @@ tour() {
     tap "Push-Ups" && { sleep 2; shot 21-ex-detail; down; shot 22-ex-detail-2; back; }; }
   # timed session, finished and saved
   gym
-  tap "Core & Stride" && { sleep 2; LAST=1 tap "START SESSION"; sleep 3
+  for i in 1 2 3 4; do tap "Core & Stride" && break; down; done && { sleep 2; LAST=1 tap "START SESSION"; sleep 3
     shot 23-timed; down; shot 24-timed-scrolled
     tap "Start Timer"; sleep 3; shot 25-timer-running
     tap "Complete Set"; sleep 2; shot 26-rest; down; shot 27-rest-scrolled
@@ -68,7 +68,7 @@ tour() {
     tap "Done"; }
   # weighted session through to the pause between exercises, then discarded
   gym
-  tap "Leg Strength" && { sleep 2; LAST=1 tap "START SESSION"; sleep 3
+  for i in 1 2 3; do tap "Leg Strength" && break; down; done && { sleep 2; LAST=1 tap "START SESSION"; sleep 3
     shot 32-weighted; down; shot 33-weighted-2; down; shot 34-weighted-3
     for i in 1 2; do tap "Complete Set"; sleep 1; tap "Skip Pause"; sleep 1; done
     tap "Finish Exercise"; sleep 2; shot 35-pause-between; down; shot 36-pause-between-2
