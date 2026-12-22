@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FitnessCenter
@@ -126,12 +127,12 @@ fun GymSettingsSection(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Accessible Equipment",
+                                    text = "My equipment",
                                     style = MaterialTheme.typography.titleLarge
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "${settings.accessibleEquipment.size} / ${Equipment.entries.size} selected • $matchingExerciseCount / ${ExerciseCatalog.all.size} exercises ready",
+                                    text = "${settings.accessibleEquipment.size} / ${Equipment.entries.size} · $matchingExerciseCount exercises",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = CyanAccent
                                 )
@@ -155,7 +156,7 @@ fun GymSettingsSection(
                             HorizontalDivider(color = BorderSubtle)
 
                             Text(
-                                text = "Check everything you can access. Used when building sessions and proposing exercises.",
+                                text = "Tick what you can use.",
                                 style = MaterialTheme.typography.bodyMedium
                             )
 
@@ -210,7 +211,7 @@ fun GymSettingsSection(
                                                 "Bodyweight Only"
                                             )
                                         },
-                                        label = { Text("Bodyweight Only") }
+                                        label = { Text("Bodyweight") }
                                     )
                                 }
                             }
@@ -256,7 +257,7 @@ fun GymSettingsSection(
                                             )
                                         }
                                         MetricPill(
-                                            text = "$exerciseCount ex",
+                                            text = "$exerciseCount",
                                             bg = if (checked) CoralContainer else SlateCard,
                                             fg = if (checked) CoralPrimary else TextMuted
                                         )
@@ -288,15 +289,15 @@ fun GymSettingsSection(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            text = "Only Propose My Equipment",
+                            text = "Only my equipment",
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = if (settings.onlyShowMyEquipment) {
-                                "Exercises & Session Builder default to showing only exercises matching your checked equipment."
+                                "Lists start with what you can do."
                             } else {
-                                "Showing all exercises by default. You can still switch to My Equipment anytime."
+                                "Lists start with every exercise."
                             },
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -330,8 +331,8 @@ fun GymSettingsSection(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Default Weight Unit", style = MaterialTheme.typography.titleMedium)
-                        Text("Used when creating new training sessions", style = MaterialTheme.typography.bodyMedium)
+                        Text("Weight unit", style = MaterialTheme.typography.titleMedium)
+                        Text("For new sessions", style = MaterialTheme.typography.bodyMedium)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         WeightUnit.entries.forEach { unit ->
@@ -347,25 +348,25 @@ fun GymSettingsSection(
             Text("Your gym data", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "Sessions, templates and settings are saved on the phone and copied to the " +
-                    "VibeTrainingAssistant folder in Google Drive (gym_settings.json, gym_templates.json, gym_trainings.json).",
+                "Saved on the phone and copied to the VibeTrainingAssistant folder in Drive.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
             Spacer(modifier = Modifier.height(12.dp))
-            PrimaryButton("Sync with Drive now", onClick = onSyncWithDrive, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Refresh)
+            PrimaryButton("Sync Drive", onClick = onSyncWithDrive, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Sync)
             Spacer(modifier = Modifier.height(8.dp))
-            SecondaryButton("Restore starter sessions", onClick = onRestoreStarterTemplates, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Restore)
+            SecondaryButton("Restore starters", onClick = onRestoreStarterTemplates, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Restore)
             Spacer(modifier = Modifier.height(8.dp))
             SecondaryButton(
-                if (saveFolder == null) "Copy from the old VibeGym folder" else "Copy again from ${saveFolder.displayLabel}",
+                if (saveFolder == null) "Import old VibeGym" else "Import again",
                 onClick = onImportOldFolder,
                 modifier = Modifier.fillMaxWidth(),
                 icon = Icons.Rounded.FolderOpen
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "Copying only reads that folder. Nothing in it is changed or deleted.",
+                if (saveFolder == null) "Import only reads the old folder and changes nothing in it."
+                else "Import only reads ${saveFolder.displayLabel} and changes nothing in it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted
             )

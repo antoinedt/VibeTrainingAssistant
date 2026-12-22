@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -55,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.vibetraining.assistant.ui.components.IconAction
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -137,7 +139,7 @@ fun GymSessionViewer(
             containerColor = SlateSurface,
             title = {
                 Column {
-                    Text("Training JSON Preview", style = MaterialTheme.typography.titleLarge)
+                    Text("JSON", style = MaterialTheme.typography.titleLarge)
                     Text(
                         text = session.savedFileName ?: GymFormatters.suggestedJsonFileName(session),
                         style = MaterialTheme.typography.labelMedium,
@@ -171,7 +173,7 @@ fun GymSessionViewer(
                         onExportSessionJson(session)
                     }
                 ) {
-                    Text("Save Copy As...", color = CoralPrimary, fontWeight = FontWeight.Bold)
+                    Text("Save copy", color = CoralPrimary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -186,10 +188,10 @@ fun GymSessionViewer(
         AlertDialog(
             onDismissRequest = { deletingSession = null },
             containerColor = SlateSurface,
-            title = { Text("Delete Completed Training?") },
+            title = { Text("Delete workout?") },
             text = {
                 Text(
-                    "Permanently delete \"${session.sessionName}\" (${session.date}) and remove its JSON file (${session.savedFileName ?: "workout.json"}) from your storage folder?"
+                    "Delete \"${session.sessionName}\" (${session.date}) and its file for good?"
                 )
             },
             confirmButton = {
@@ -299,7 +301,7 @@ private fun CompletedTrainingDetailDialog(
                     }
 
                     item {
-                        Text("Exercises Performed", style = MaterialTheme.typography.titleLarge)
+                        Text("Exercises", style = MaterialTheme.typography.titleLarge)
                     }
 
                     items(session.exercises) { ex ->
@@ -364,40 +366,10 @@ private fun CompletedTrainingDetailDialog(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = onViewJson,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Rounded.Code, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("View JSON", color = CyanAccent, fontWeight = FontWeight.SemiBold)
-                        }
-                        OutlinedButton(
-                            onClick = onExportJson,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Rounded.SaveAs, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Save Copy", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    Button(
-                        onClick = onDelete,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RoseDanger,
-                            contentColor = OnAccent
-                        )
-                    ) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(19.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Delete Training", color = OnAccent, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+                        IconAction(Icons.Rounded.Code, "View JSON", onViewJson, tint = CyanAccent)
+                        IconAction(Icons.Rounded.SaveAs, "Save a copy", onExportJson)
+                        IconAction(Icons.Rounded.DeleteOutline, "Delete workout", onDelete, tint = RoseDanger)
                     }
                 }
             }

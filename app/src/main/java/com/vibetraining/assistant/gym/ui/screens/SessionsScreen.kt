@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import com.vibetraining.assistant.ui.components.PrimaryButton
+import com.vibetraining.assistant.ui.components.IconAction
 import com.vibetraining.assistant.ui.components.SecondaryButton
 import com.vibetraining.assistant.ui.theme.SectionLabel
 import androidx.compose.material3.ButtonDefaults
@@ -59,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -151,7 +154,7 @@ fun SessionsScreen(
                             SectionLabel("Your sessions")
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "${filteredTemplates.size} of ${templates.size} routines • Tap a card to preview",
+                                text = "${filteredTemplates.size} of ${templates.size}",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
@@ -174,7 +177,7 @@ fun SessionsScreen(
                     // Compact active filter indicator bar when equipment or category filters are active
                     if (activeFilterCount > 0) {
                         val summaryParts = buildList {
-                            if (onlyMyEquipment) add("My Equipment Only")
+                            if (onlyMyEquipment) add("My gear")
                             if (!allCategoriesEnabled) {
                                 if (enabledCategories.isEmpty()) add("No categories")
                                 else add(enabledCategories.joinToString(", ") { it.displayName })
@@ -190,7 +193,7 @@ fun SessionsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Filtered: ${summaryParts.joinToString(" • ")}",
+                                text = summaryParts.joinToString(" · "),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = CyanAccent,
                                 maxLines = 1,
@@ -316,8 +319,8 @@ fun SessionsScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             containerColor = SlateSurface,
-            title = { Text("Delete Session?") },
-            text = { Text("Remove \"${tpl.name}\" from your saved training sessions? Past workout logs in the Calendar will be kept.") },
+            title = { Text("Delete session?") },
+            text = { Text("Remove \"${tpl.name}\"? Past workouts stay in the calendar.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -355,21 +358,15 @@ fun FilterActionButton(
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier.padding(11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Tune,
-                contentDescription = "Filter",
+                contentDescription = if (badgeText != null) "Filter, on: $badgeText" else "Filter",
                 tint = if (isFiltered) OnAccent else TextPrimary,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = if (badgeText != null) "Filter ($badgeText)" else "Filter",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (isFiltered) OnAccent else TextPrimary,
-                fontWeight = FontWeight.SemiBold
+                modifier = Modifier.size(22.dp)
             )
         }
     }
@@ -405,7 +402,7 @@ private fun SessionCategoryFilterDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Filter Sessions", style = MaterialTheme.typography.headlineMedium)
+                    Text("Filter", style = MaterialTheme.typography.headlineMedium)
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextPrimary)
                     }
@@ -415,8 +412,8 @@ private fun SessionCategoryFilterDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Equipment", style = MaterialTheme.typography.titleMedium)
                     EquipmentFilterToggleBar(
-                        allLabel = "All Sessions (${templates.size})",
-                        myLabel = "My Equipment ($matchingEquipmentCount)",
+                        allLabel = "All (${templates.size})",
+                        myLabel = "My gear ($matchingEquipmentCount)",
                         onlyMyEquipment = onlyMyEquipment,
                         onSelectOnlyMyEquipment = onToggleOnlyMyEquipment
                     )
@@ -503,7 +500,7 @@ private fun SessionCategoryFilterDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                PrimaryButton("Apply filters", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+                PrimaryButton("Done", onClick = onDismiss, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Check)
             }
         }
     }
@@ -594,15 +591,19 @@ private fun SessionTemplateCard(
                         )
                         if (missingEquipment.isEmpty()) {
                             MetricPill(
-                                text = "Gear Ready",
+                                text = "",
                                 bg = EmeraldContainer,
-                                fg = EmeraldSuccess
+                                fg = EmeraldSuccess,
+                                icon = Icons.Rounded.CheckCircle,
+                                iconLabel = "You have the gear"
                             )
                         } else {
                             MetricPill(
-                                text = "Needs ${missingEquipment.first().displayName}",
+                                text = missingEquipment.first().shortName + if (missingEquipment.size > 1) " +${missingEquipment.size - 1}" else "",
                                 bg = AmberContainer,
-                                fg = AmberWarning
+                                fg = AmberWarning,
+                                icon = Icons.Rounded.WarningAmber,
+                                iconLabel = "Needs"
                             )
                         }
                     }
@@ -610,7 +611,7 @@ private fun SessionTemplateCard(
                     Text(
                         text = template.name,
                         style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (template.description.isNotBlank()) {
@@ -637,19 +638,25 @@ private fun SessionTemplateCard(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricPill(
-                    text = "${template.exercises.size} exercises",
+                    text = "${template.exercises.size}",
                     bg = SlateElevated,
-                    fg = TextPrimary
+                    fg = TextPrimary,
+                    icon = Icons.Rounded.FitnessCenter,
+                    iconLabel = "Exercises"
                 )
                 MetricPill(
-                    text = "$totalSets sets",
+                    text = "$totalSets",
                     bg = SlateElevated,
-                    fg = TextSecondary
+                    fg = TextSecondary,
+                    icon = Icons.Rounded.Repeat,
+                    iconLabel = "Sets"
                 )
                 MetricPill(
-                    text = "~${GymFormatters.formatDurationShort(estDuration)}",
+                    text = GymFormatters.formatDurationShort(estDuration),
                     bg = CyanContainer,
-                    fg = CyanAccent
+                    fg = CyanAccent,
+                    icon = Icons.Rounded.Timer,
+                    iconLabel = "About"
                 )
                 MetricPill(
                     text = template.weightUnit.label.uppercase(),
@@ -742,26 +749,38 @@ private fun SessionTemplateCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SecondaryButton("Edit", onClick = onEdit, icon = Icons.Rounded.Edit)
-                PrimaryButton("Start session", onClick = onStart, modifier = Modifier.weight(1f), icon = Icons.Rounded.PlayArrow, enabled = template.exercises.isNotEmpty())
+                IconAction(Icons.Rounded.Edit, "Edit session", onEdit)
+                PrimaryButton("Start", onClick = onStart, modifier = Modifier.weight(1f), icon = Icons.Rounded.PlayArrow, enabled = template.exercises.isNotEmpty())
             }
         }
     }
 }
 
 @Composable
-fun MetricPill(text: String, bg: Color, fg: Color) {
+fun MetricPill(text: String, bg: Color, fg: Color, icon: ImageVector? = null, iconLabel: String? = null) {
     Surface(
         color = bg,
         shape = RoundedCornerShape(8.dp)
     ) {
-        Text(
-            text = text,
-            color = fg,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = iconLabel, tint = fg, modifier = Modifier.size(14.dp))
+                if (text.isNotEmpty()) Spacer(modifier = Modifier.width(4.dp))
+            }
+            if (text.isNotEmpty()) {
+                Text(
+                    text = text,
+                    color = fg,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -815,9 +834,9 @@ private fun SessionDetailDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             MetricPill(template.category.displayName, catBg, catFg)
                             if (missingEquipment.isEmpty()) {
-                                MetricPill("Gear Ready", EmeraldContainer, EmeraldSuccess)
+                                MetricPill("", EmeraldContainer, EmeraldSuccess, Icons.Rounded.CheckCircle, "You have the gear")
                             } else {
-                                MetricPill("Needs ${missingEquipment.size} gear item(s)", AmberContainer, AmberWarning)
+                                MetricPill("${missingEquipment.size}", AmberContainer, AmberWarning, Icons.Rounded.WarningAmber, "Missing gear items:")
                             }
                         }
                         Text(template.name, style = MaterialTheme.typography.headlineMedium)
@@ -845,8 +864,8 @@ private fun SessionDetailDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             SessionPreviewStat("Exercises", "${template.exercises.size}", CoralPrimary, Modifier.weight(1f))
-                            SessionPreviewStat("Total Sets", "$totalSets", TextPrimary, Modifier.weight(1f))
-                            SessionPreviewStat("Est. Time", "~${GymFormatters.formatDurationShort(estDuration)}", CyanAccent, Modifier.weight(1.1f))
+                            SessionPreviewStat("Sets", "$totalSets", TextPrimary, Modifier.weight(1f))
+                            SessionPreviewStat("Time", "~${GymFormatters.formatDurationShort(estDuration)}", CyanAccent, Modifier.weight(1f))
                         }
                     }
 
@@ -854,14 +873,16 @@ private fun SessionDetailDialog(
                     if (requiredEquipment.isNotEmpty()) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Equipment Needed", style = MaterialTheme.typography.titleMedium)
+                                Text("Equipment", style = MaterialTheme.typography.titleMedium)
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     items(requiredEquipment) { eq ->
                                         val owned = eq in accessibleEquipment
                                         MetricPill(
-                                            text = (if (owned) "✓ " else "! ") + eq.displayName,
+                                            text = eq.shortName,
                                             bg = if (owned) EmeraldContainer else AmberContainer,
-                                            fg = if (owned) EmeraldSuccess else AmberWarning
+                                            fg = if (owned) EmeraldSuccess else AmberWarning,
+                                            icon = if (owned) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                                            iconLabel = if (owned) "Have" else "Missing"
                                         )
                                     }
                                 }
@@ -871,8 +892,8 @@ private fun SessionDetailDialog(
 
                     item {
                         Column(modifier = Modifier.padding(top = 4.dp)) {
-                            Text("Session Plan & Timed Pauses", style = MaterialTheme.typography.titleLarge)
-                            Text("Tap any exercise to view form instructions.", style = MaterialTheme.typography.bodyMedium)
+                            Text("Plan", style = MaterialTheme.typography.titleLarge)
+                            Text("Tap an exercise for form tips.", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
 
@@ -907,7 +928,7 @@ private fun SessionDetailDialog(
                                         Text(
                                             text = "${idx + 1}. ${ex?.name ?: cfg.exerciseId}",
                                             style = MaterialTheme.typography.titleMedium,
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         val details = buildString {
@@ -928,14 +949,18 @@ private fun SessionDetailDialog(
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         val restText = if (cfg.restBetweenSetsSeconds > 0) {
-                                            "Rest between sets: ${GymFormatters.formatDurationShort(cfg.restBetweenSetsSeconds)}"
+                                            "${GymFormatters.formatDurationShort(cfg.restBetweenSetsSeconds)} rest"
                                         } else {
-                                            "No rest between sets"
+                                            "No rest"
                                         }
-                                        Text(restText, style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.HourglassEmpty, contentDescription = null, tint = TextMuted, modifier = Modifier.size(13.dp))
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                            Text(restText, style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                                        }
                                         if (exMissing.isNotEmpty()) {
                                             Text(
-                                                text = "Needs ${exMissing.joinToString { it.displayName }}",
+                                                text = "Needs ${exMissing.joinToString { it.shortName }}",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = AmberWarning,
                                                 fontWeight = FontWeight.SemiBold
@@ -966,7 +991,7 @@ private fun SessionDetailDialog(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Timed Pause Before Next Exercise",
+                                            text = "Pause",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = CyanAccent,
                                             fontWeight = FontWeight.SemiBold
@@ -997,8 +1022,8 @@ private fun SessionDetailDialog(
                         .padding(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    SecondaryButton("Edit", onClick = onEdit, icon = Icons.Rounded.Edit)
-                    PrimaryButton("Start session", onClick = onStart, modifier = Modifier.weight(1f), icon = Icons.Rounded.PlayArrow, enabled = template.exercises.isNotEmpty())
+                    IconAction(Icons.Rounded.Edit, "Edit session", onEdit)
+                    PrimaryButton("Start", onClick = onStart, modifier = Modifier.weight(1f), icon = Icons.Rounded.PlayArrow, enabled = template.exercises.isNotEmpty())
                 }
             }
         }

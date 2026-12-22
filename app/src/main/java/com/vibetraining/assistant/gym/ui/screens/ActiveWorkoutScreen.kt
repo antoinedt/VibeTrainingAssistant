@@ -2,6 +2,16 @@ package com.vibetraining.assistant.gym.ui.screens
 
 import android.app.Activity
 import android.view.WindowManager
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.PaddingValues
+import com.vibetraining.assistant.ui.components.PrimaryButton
+import com.vibetraining.assistant.ui.components.FitText
+import com.vibetraining.assistant.ui.components.IconAction
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -191,13 +202,13 @@ fun ActiveWorkoutScreen(
         AlertDialog(
             onDismissRequest = { showExitDialog = false },
             containerColor = SlateCard,
-            title = { Text("End Training Session?") },
+            title = { Text("End workout?") },
             text = {
                 Text(
                     if (state.completedSetsCount > 0) {
-                        "You have completed ${state.completedSetsCount} set(s). Save this session to your Calendar JSON log or discard it?"
+                        "${state.completedSetsCount} " + (if (state.completedSetsCount == 1) "set" else "sets") + " done. Save to your calendar or discard?"
                     } else {
-                        "No sets completed yet. Discard this training session?"
+                        "No sets done yet. Discard this workout?"
                     }
                 )
             },
@@ -209,14 +220,14 @@ fun ActiveWorkoutScreen(
                             onFinishEarlyAndSave()
                         }
                     ) {
-                        Text("Finish & Save", color = EmeraldSuccess, fontWeight = FontWeight.Bold)
+                        Text("Save", color = EmeraldSuccess, fontWeight = FontWeight.Bold)
                     }
                 }
             },
             dismissButton = {
                 Row {
                     TextButton(onClick = { showExitDialog = false }) {
-                        Text("Resume", color = TextSecondary)
+                        Text("Keep going", color = TextSecondary)
                     }
                     TextButton(
                         onClick = {
@@ -261,7 +272,8 @@ private fun ActiveWorkoutTopBar(
                 Text(
                     text = sessionName,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(
@@ -317,13 +329,7 @@ private fun ExercisePhaseContent(
     var showInstructions by remember(state.currentExerciseIndex) { mutableStateOf(false) }
     val completedForThisEx = state.completedSetsByExercise[state.currentExerciseIndex].orEmpty()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    val infoPane: @Composable ColumnScope.() -> Unit = {
         // Progress badges & Title
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -331,12 +337,14 @@ private fun ExercisePhaseContent(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             MetricPill(
-                text = "Exercise ${state.currentExerciseIndex + 1} / ${state.template.exercises.size}",
+                text = "${state.currentExerciseIndex + 1} / ${state.template.exercises.size}",
                 bg = SlateCard,
-                fg = TextSecondary
+                fg = TextSecondary,
+                icon = Icons.Rounded.FitnessCenter,
+                iconLabel = "Exercise"
             )
             MetricPill(
-                text = "Set ${state.currentSetNumber} of ${cfg.sets}",
+                text = "Set ${state.currentSetNumber} / ${cfg.sets}",
                 bg = CoralContainer,
                 fg = CoralPrimary
             )
@@ -383,7 +391,7 @@ private fun ExercisePhaseContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Form Guide & Cues", style = MaterialTheme.typography.labelLarge, color = CyanAccent)
+                        Text("Form tips", style = MaterialTheme.typography.labelLarge, color = CyanAccent)
                         Icon(
                             imageVector = if (showInstructions) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             contentDescription = null,
@@ -405,6 +413,9 @@ private fun ExercisePhaseContent(
             }
         }
 
+    }
+
+    val controlPane: @Composable ColumnScope.() -> Unit = {
         // Weight input card for weighted exercises
         if (ex?.usesWeight == true) {
             val step = state.template.weightUnit.step
@@ -424,8 +435,7 @@ private fun ExercisePhaseContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Weight Used (${state.template.weightUnit.label})", style = MaterialTheme.typography.titleMedium)
-                        Text("Saved in JSON", style = MaterialTheme.typography.labelMedium, color = EmeraldSuccess)
+                        Text("Weight", style = MaterialTheme.typography.titleMedium)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -490,31 +500,22 @@ private fun ExercisePhaseContent(
                         accentColor = CoralPrimary,
                         sizeDp = 156
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(
-                            onClick = onResetExerciseTimer,
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = TextSecondary)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Reset", color = TextPrimary)
-                        }
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconAction(Icons.Rounded.Refresh, "Reset timer", onResetExerciseTimer)
                         Button(
                             onClick = onToggleExerciseTimer,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = CircleShape,
+                            modifier = Modifier.size(64.dp),
+                            contentPadding = PaddingValues(0.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (state.isExerciseTimerRunning) AmberWarning else CyanAccent,
-                                contentColor = OnAccent
+                                contentColor = OnCyan
                             )
                         ) {
                             Icon(
                                 if (state.isExerciseTimerRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                if (state.isExerciseTimerRunning) "Pause Timer" else "Start Timer",
-                                fontWeight = FontWeight.Bold
+                                contentDescription = if (state.isExerciseTimerRunning) "Pause timer" else "Start timer",
+                                modifier = Modifier.size(34.dp)
                             )
                         }
                     }
@@ -535,10 +536,7 @@ private fun ExercisePhaseContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
-                        Text("Target Reps", style = MaterialTheme.typography.titleMedium)
-                        Text("Adjust if you did more or fewer", style = MaterialTheme.typography.bodyMedium)
-                    }
+                    Text("Reps", style = MaterialTheme.typography.titleMedium)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         IconButton(
                             onClick = { onAdjustReps(-1) },
@@ -579,15 +577,16 @@ private fun ExercisePhaseContent(
         ) {
             Icon(Icons.Rounded.CheckCircle, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text(
+            FitText(
                 text = if (state.currentSetNumber < cfg.sets) {
-                    "Complete Set ${state.currentSetNumber} of ${cfg.sets}"
+                    "SET DONE"
                 } else if (state.currentExerciseIndex < state.template.exercises.lastIndex) {
-                    "Finish Exercise & Start Pause"
+                    "NEXT EXERCISE"
                 } else {
-                    "Complete Final Set & Finish"
+                    "FINISH WORKOUT"
                 },
                 style = MaterialTheme.typography.titleMedium,
+                maxFontSize = 22.sp,
                 color = MaterialTheme.colorScheme.onPrimary,
                 fontWeight = FontWeight.Bold
             )
@@ -596,7 +595,7 @@ private fun ExercisePhaseContent(
         // Already completed sets for this exercise
         if (completedForThisEx.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Completed Sets", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text("Done", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 completedForThisEx.forEach { set ->
                     val label = buildString {
                         append("Set ${set.setNumber}: ")
@@ -627,10 +626,39 @@ private fun ExercisePhaseContent(
         ) {
             Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = TextMuted)
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Skip This Exercise", color = TextMuted)
+            Text("Skip exercise", color = TextMuted)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        if (maxWidth > maxHeight && maxWidth >= 560.dp) {
+            // Landscape: picture and form tips on the left, the controls on the right.
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    content = infoPane
+                )
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    content = controlPane
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                infoPane()
+                controlPane()
+            }
+        }
     }
 }
 
@@ -645,38 +673,24 @@ private fun PausePhaseContent(
     val upNextExercise = if (isBetweenExercises) state.nextExercise else state.currentExercise
     val upNextConfig = if (isBetweenExercises) state.nextConfig else state.currentConfig
     val upNextLabel = if (isBetweenExercises) {
-        "Exercise ${state.currentExerciseIndex + 2} of ${state.template.exercises.size}"
+        "${state.currentExerciseIndex + 2} / ${state.template.exercises.size}"
     } else {
-        "Set ${state.currentSetNumber + 1} of ${state.currentConfig?.sets ?: 1}"
+        "Set ${state.currentSetNumber + 1} / ${state.currentConfig?.sets ?: 1}"
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        Spacer(modifier = Modifier.height(8.dp))
-
+    val timerPane: @Composable ColumnScope.() -> Unit = {
         MetricPill(
-            text = if (isBetweenExercises) "TIMED PAUSE BETWEEN EXERCISES" else "REST BETWEEN SETS",
+            text = if (isBetweenExercises) "NEXT EXERCISE" else "REST",
             bg = CyanContainer,
             fg = CyanAccent
         )
 
-        Text(
-            text = if (isBetweenExercises) "Recover & Prepare Next Exercise" else "Catch Your Breath",
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center
-        )
 
         CircularTimerRing(
             remainingSeconds = state.pauseRemainingSeconds,
             totalSeconds = state.pauseTotalSeconds.coerceAtLeast(1),
             accentColor = CyanAccent,
-            sizeDp = 220
+            sizeDp = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) 170 else 220
         )
 
         // -15s / Pause-Resume / +15s
@@ -691,22 +705,11 @@ private fun PausePhaseContent(
             ) {
                 Text("-15s", fontWeight = FontWeight.Bold, color = TextPrimary)
             }
-            Button(
-                onClick = onTogglePauseTimer,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.height(48.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SlateCard,
-                    contentColor = TextPrimary
-                )
-            ) {
-                Icon(
-                    imageVector = if (state.isPauseTimerRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = null
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (state.isPauseTimerRunning) "Pause" else "Resume", fontWeight = FontWeight.SemiBold)
-            }
+            IconAction(
+                icon = if (state.isPauseTimerRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                label = if (state.isPauseTimerRunning) "Pause rest" else "Resume rest",
+                onClick = onTogglePauseTimer
+            )
             OutlinedButton(
                 onClick = { onAdjustPauseSeconds(15) },
                 shape = RoundedCornerShape(12.dp),
@@ -716,6 +719,9 @@ private fun PausePhaseContent(
             }
         }
 
+    }
+
+    val nextPane: @Composable ColumnScope.() -> Unit = {
         // Up Next preview card
         if (upNextExercise != null && upNextConfig != null) {
             Card(
@@ -739,7 +745,7 @@ private fun PausePhaseContent(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("UP NEXT • $upNextLabel", style = MaterialTheme.typography.labelMedium, color = CyanAccent)
+                        Text("UP NEXT · $upNextLabel", style = MaterialTheme.typography.labelMedium, color = CyanAccent)
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(upNextExercise.name, style = MaterialTheme.typography.titleMedium)
                         val info = buildString {
@@ -771,7 +777,41 @@ private fun PausePhaseContent(
         ) {
             Icon(Icons.Rounded.SkipNext, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Skip Pause & Continue", style = MaterialTheme.typography.titleMedium, color = OnCyan, fontWeight = FontWeight.Bold)
+            Text("SKIP REST", style = MaterialTheme.typography.titleMedium, color = OnCyan, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        if (maxWidth > maxHeight && maxWidth >= 560.dp) {
+            // Landscape: the timer on the left, what's next and Skip on the right.
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                    content = timerPane
+                )
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                    content = nextPane
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                Spacer(modifier = Modifier.height(8.dp))
+                timerPane()
+                nextPane()
+            }
         }
     }
 }
@@ -852,7 +892,7 @@ private fun SummaryPhaseContent(
                 modifier = Modifier.size(36.dp)
             )
             Column {
-                Text("Session Complete!", style = MaterialTheme.typography.headlineLarge)
+                Text("Workout done", style = MaterialTheme.typography.headlineLarge)
                 Text("${session.sessionName} • ${session.date}", style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -885,33 +925,24 @@ private fun SummaryPhaseContent(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Saved", style = MaterialTheme.typography.titleMedium)
-                if (saveResult?.savedToUserFolder == true) {
-                    Text(
-                        text = "Saved on the phone and copied to the VibeTrainingAssistant folder in Google Drive once you're signed in.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = EmeraldSuccess
-                    )
-                } else {
-                    Text(
-                        text = saveResult?.errorMessage ?: "Not saved yet. You can save a copy now:",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AmberWarning
-                    )
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = { onExportJsonAs(session) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Rounded.SaveAs, contentDescription = null, modifier = Modifier.size(18.dp), tint = CoralPrimary)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Save a copy as…", color = CoralPrimary, fontWeight = FontWeight.Bold)
-                    }
+                    val saved = saveResult?.savedToUserFolder == true
+                    Icon(
+                        if (saved) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                        contentDescription = null,
+                        tint = if (saved) EmeraldSuccess else AmberWarning
+                    )
+                    Text(
+                        text = if (saved) "Saved · copied to Drive" else (saveResult?.errorMessage ?: "Not saved yet"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (saved) EmeraldSuccess else AmberWarning,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconAction(Icons.Rounded.SaveAs, "Save a copy as…", { onExportJsonAs(session) }, tint = CoralPrimary)
                 }
             }
         }
@@ -923,7 +954,7 @@ private fun SummaryPhaseContent(
                 notesText = it
                 onUpdateNotes(it)
             },
-            label = { Text("Workout Notes (saved in JSON)") },
+            label = { Text("Notes") },
             placeholder = { Text("How did the session feel? Any PRs?") },
             maxLines = 3,
             modifier = Modifier.fillMaxWidth(),
@@ -934,7 +965,7 @@ private fun SummaryPhaseContent(
         )
 
         // Recorded exercises & weights breakdown
-        Text("Exercises & Weights Recorded", style = MaterialTheme.typography.titleLarge)
+        Text("Exercises", style = MaterialTheme.typography.titleLarge)
         session.exercises.forEach { exLog ->
             Card(
                 colors = CardDefaults.cardColors(containerColor = SlateCard),
@@ -949,11 +980,13 @@ private fun SummaryPhaseContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(exLog.exerciseName, style = MaterialTheme.typography.titleMedium)
+                        Text(exLog.exerciseName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         MetricPill(
-                            text = if (exLog.usesWeight) "Weighted" else "Bodyweight",
+                            text = "",
                             bg = if (exLog.usesWeight) CoralContainer else SlateElevated,
-                            fg = if (exLog.usesWeight) CoralPrimary else TextSecondary
+                            fg = if (exLog.usesWeight) CoralPrimary else TextSecondary,
+                            icon = if (exLog.usesWeight) Icons.Rounded.FitnessCenter else Icons.Rounded.AccessibilityNew,
+                            iconLabel = if (exLog.usesWeight) "Weighted" else "Bodyweight"
                         )
                     }
                     exLog.sets.forEach { set ->
@@ -974,30 +1007,8 @@ private fun SummaryPhaseContent(
         Spacer(modifier = Modifier.height(6.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = onCloseToCalendar,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = CyanAccent)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Open Calendar", color = CyanAccent, fontWeight = FontWeight.Bold)
-            }
-            Button(
-                onClick = onCloseDone,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CoralPrimary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text("Done", fontWeight = FontWeight.Bold)
-            }
+            IconAction(Icons.Rounded.CalendarMonth, "Open calendar", onCloseToCalendar, tint = CyanAccent)
+            PrimaryButton("Done", onClick = onCloseDone, modifier = Modifier.weight(1f), icon = Icons.Rounded.Check)
         }
 
         Spacer(modifier = Modifier.height(24.dp))

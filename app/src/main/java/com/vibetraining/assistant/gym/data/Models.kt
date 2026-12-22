@@ -28,7 +28,12 @@ enum class Equipment(val displayName: String, val description: String) {
     PULL_UP_BAR("Pull-Up Bar", "Overhead bar or doorway bar"),
     KETTLEBELL("Kettlebell", "Single or pair of kettlebells"),
     RESISTANCE_BANDS("Resistance Bands", "Mini-loop or long elastic bands"),
-    PLYO_BOX("Plyo Box / Step", "Sturdy box, stair, or raised step")
+    PLYO_BOX("Plyo Box / Step", "Sturdy box, stair, or raised step");
+
+    /** A short name for pills and tight rows: "Squat Rack", "Barbell", "Bodyweight". */
+    val shortName: String get() = displayName.substringBefore(" / ").substringBefore(" & ").removeSuffix(" Weight Bench").let {
+        if (it == "Flat" || it == "Adjustable") "$it bench" else it
+    }
 }
 
 @Serializable
