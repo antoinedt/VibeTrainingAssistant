@@ -578,7 +578,7 @@ private fun EditorExerciseCard(
                     Text(
                         text = "${index + 1}. ${exercise?.name ?: config.exerciseId}",
                         style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(3.dp))

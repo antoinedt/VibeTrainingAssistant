@@ -611,7 +611,7 @@ private fun SessionTemplateCard(
                     Text(
                         text = template.name,
                         style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (template.description.isNotBlank()) {
@@ -928,7 +928,7 @@ private fun SessionDetailDialog(
                                         Text(
                                             text = "${idx + 1}. ${ex?.name ?: cfg.exerciseId}",
                                             style = MaterialTheme.typography.titleMedium,
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         val details = buildString {
