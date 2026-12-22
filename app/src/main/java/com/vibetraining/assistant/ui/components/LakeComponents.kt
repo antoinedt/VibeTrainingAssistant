@@ -22,6 +22,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,7 +99,80 @@ private fun RowScope.ButtonContent(text: String, icon: ImageVector?) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
     }
-    Text(text.uppercase(), fontFamily = Barlow, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 0.5.sp)
+    FitText(text.uppercase(), fontFamily = Barlow, fontWeight = FontWeight.Bold, maxFontSize = 18.sp, letterSpacing = 0.5.sp)
+}
+
+/**
+ * One line of text that never wraps: when it would not fit, the font shrinks (down to
+ * [minFontSize]) and only then is the end cut with an ellipsis.
+ */
+@Composable
+fun FitText(
+    text: String,
+    modifier: Modifier = Modifier,
+    maxFontSize: TextUnit = 18.sp,
+    minFontSize: TextUnit = 12.sp,
+    fontFamily: FontFamily? = null,
+    fontWeight: FontWeight? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    style: TextStyle = LocalTextStyle.current,
+) {
+    var size by remember(text, maxFontSize) { mutableStateOf(maxFontSize) }
+    var ready by remember(text, maxFontSize) { mutableStateOf(false) }
+    Text(
+        text = text,
+        modifier = modifier.drawWithContent { if (ready) drawContent() },
+        style = style,
+        color = color,
+        fontFamily = fontFamily,
+        fontWeight = fontWeight,
+        fontSize = size,
+        letterSpacing = letterSpacing,
+        maxLines = 1,
+        softWrap = false,
+        overflow = if (ready) TextOverflow.Ellipsis else TextOverflow.Clip,
+        onTextLayout = { r ->
+            if (r.hasVisualOverflow && size.value > minFontSize.value) {
+                size = (size.value * 0.92f).coerceAtLeast(minFontSize.value).sp
+            } else {
+                ready = true
+            }
+        },
+    )
+}
+
+/**
+ * A square icon-only action (Edit, Reset, Calendar...). Its label is read out by TalkBack
+ * and shown on a long press, so the icon can stand alone.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun IconAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: androidx.compose.ui.graphics.Color = Lake.Text,
+    filled: Boolean = false,
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        OutlinedButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier.size(48.dp),
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, if (filled) Lake.Red else Lake.BorderStrong),
+            colors = if (filled) ButtonDefaults.outlinedButtonColors(containerColor = Lake.Red, contentColor = Color.White)
+                     else ButtonDefaults.outlinedButtonColors(contentColor = tint),
+            contentPadding = PaddingValues(0.dp),
+        ) { Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp)) }
+    }
 }
 
 /** The standard card: navy surface, thin border, 14 dp corners. */

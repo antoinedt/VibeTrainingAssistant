@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -63,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.vibetraining.assistant.ui.components.IconAction
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -182,25 +184,18 @@ fun SessionEditorScreen(
                 },
                 title = {
                     Text(
-                        text = if (initialTemplate == null) "New Training Session" else "Edit Training Session",
+                        text = if (initialTemplate == null) "New session" else "Edit session",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleLarge
                     )
                 },
                 actions = {
-                    Button(
-                        onClick = { onSave(buildTemplate()) },
-                        enabled = canSave,
-                        modifier = Modifier.padding(end = 10.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = CoralPrimary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Save", fontWeight = FontWeight.Bold)
-                    }
+                    IconAction(
+                        Icons.Rounded.Check, "Save", { onSave(buildTemplate()) },
+                        enabled = canSave, filled = true,
+                        modifier = Modifier.padding(end = 10.dp)
+                    )
                 }
             )
         }
@@ -304,12 +299,12 @@ fun SessionEditorScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Proposed for ${category.displayName}",
+                                    text = "Suggested",
                                     style = MaterialTheme.typography.titleMedium
                                 )
                             }
                             MetricPill(
-                                text = if (onlyMyEquipment) "My Gear" else "All Gear",
+                                text = if (onlyMyEquipment) "My gear" else "All gear",
                                 bg = if (onlyMyEquipment) CyanContainer else SlateElevated,
                                 fg = if (onlyMyEquipment) CyanAccent else TextSecondary
                             )
@@ -366,11 +361,11 @@ fun SessionEditorScreen(
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = TextMuted
                                                 )
-                                                Text(
-                                                    text = "+ Add",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = CyanAccent,
-                                                    fontWeight = FontWeight.Bold
+                                                Icon(
+                                                    Icons.Rounded.AddCircle,
+                                                    contentDescription = "Add",
+                                                    tint = CyanAccent,
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                         }
@@ -390,25 +385,8 @@ fun SessionEditorScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
-                        Text("Exercises & Timed Pauses", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            text = "${exercises.size} exercise(s) configured",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    Button(
-                        onClick = { showExercisePicker = true },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = CyanContainer,
-                            contentColor = CyanAccent
-                        )
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Browse All", fontWeight = FontWeight.Bold)
-                    }
+                    Text("Exercises (${exercises.size})", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    IconAction(Icons.Rounded.Search, "Browse all exercises", { showExercisePicker = true }, tint = CyanAccent)
                 }
             }
 
@@ -435,9 +413,9 @@ fun SessionEditorScreen(
                                 modifier = Modifier.size(36.dp)
                             )
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("Tap a proposed exercise above or Browse All", style = MaterialTheme.typography.titleMedium)
+                            Text("Add an exercise", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Set sets, reps or duration, weight, and timed pauses between each exercise.",
+                                "Tap a suggestion above, or here to browse all.",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
@@ -495,7 +473,7 @@ fun SessionEditorScreen(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, tint = CyanAccent)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add Another Exercise", color = CyanAccent, fontWeight = FontWeight.SemiBold)
+                            Text("Add exercise", color = CyanAccent, fontWeight = FontWeight.SemiBold)
                         }
 
                         Button(
@@ -513,7 +491,7 @@ fun SessionEditorScreen(
                             Icon(Icons.Rounded.Check, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (initialTemplate == null) "Save New Session" else "Save Changes",
+                                text = "Save",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 fontWeight = FontWeight.Bold
@@ -531,7 +509,7 @@ fun SessionEditorScreen(
                             ) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Save as New Copy", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                                Text("Save as copy", color = TextPrimary, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -727,7 +705,7 @@ private fun EditorExerciseCard(
                 }
 
                 CompactStepper(
-                    label = "Set Rest",
+                    label = "Rest",
                     valueText = GymFormatters.formatDurationShort(config.restBetweenSetsSeconds),
                     modifier = Modifier.weight(1.25f),
                     onMinus = {
@@ -748,10 +726,7 @@ private fun EditorExerciseCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
-                        Text("Target Weight", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-                        Text("Editable live during workout", style = MaterialTheme.typography.labelMedium, color = TextMuted)
-                    }
+                    Text("Weight", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         IconButton(
                             onClick = {
@@ -829,13 +804,13 @@ private fun PauseBetweenExercisesCard(
             Spacer(modifier = Modifier.width(8.dp))
             Column {
                 Text(
-                    text = "Timed Pause Before Next Exercise",
+                    text = "Pause",
                     style = MaterialTheme.typography.labelMedium,
                     color = CyanAccent,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = if (pauseSeconds > 0) GymFormatters.formatDurationShort(pauseSeconds) else "No pause (immediate)",
+                    text = if (pauseSeconds > 0) GymFormatters.formatDurationShort(pauseSeconds) else "None",
                     style = MaterialTheme.typography.labelMedium,
                     color = TextPrimary
                 )

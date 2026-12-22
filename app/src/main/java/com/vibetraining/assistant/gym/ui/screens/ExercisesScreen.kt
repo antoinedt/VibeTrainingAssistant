@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -136,7 +137,7 @@ fun ExercisesScreen(
                         SectionLabel("Exercise library")
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${filtered.size} of ${ExerciseCatalog.all.size} illustrated exercises",
+                            text = "${filtered.size} of ${ExerciseCatalog.all.size}",
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -155,7 +156,7 @@ fun ExercisesScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary) },
-                    placeholder = { Text("Search exercises, muscles, equipment...") },
+                    placeholder = { Text("Search") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -193,7 +194,7 @@ fun ExercisesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Showing: ${summaryParts.joinToString(" • ")}",
+                            text = summaryParts.joinToString(" · "),
                             style = MaterialTheme.typography.labelMedium,
                             color = CyanAccent,
                             maxLines = 1,
@@ -318,7 +319,7 @@ fun ExerciseFilterDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Filter Exercises", style = MaterialTheme.typography.headlineMedium)
+                    Text("Filter", style = MaterialTheme.typography.headlineMedium)
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextPrimary)
                     }
@@ -337,8 +338,8 @@ fun ExerciseFilterDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Runner Focus Only", style = MaterialTheme.typography.titleMedium, color = CyanAccent)
-                            Text("Exercises tailored for running strength & prehab", style = MaterialTheme.typography.bodyMedium)
+                            Text("Runner focus", style = MaterialTheme.typography.titleMedium, color = CyanAccent)
+                            Text("Strength and prehab for running", style = MaterialTheme.typography.bodyMedium)
                         }
                         Switch(
                             checked = runnerOnly,
@@ -361,8 +362,8 @@ fun ExerciseFilterDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("My Equipment Only", style = MaterialTheme.typography.titleMedium)
-                            Text("Show only exercises matching your Settings", style = MaterialTheme.typography.bodyMedium)
+                            Text("My gear only", style = MaterialTheme.typography.titleMedium)
+                            Text("Only what you can do with your equipment", style = MaterialTheme.typography.bodyMedium)
                         }
                         Switch(
                             checked = onlyMyEquipment,
@@ -382,7 +383,7 @@ fun ExerciseFilterDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Muscle Categories", style = MaterialTheme.typography.titleMedium)
+                    Text("Muscles", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = onSelectAllMuscles) {
                             Text("All", color = CyanAccent, fontWeight = FontWeight.Bold)
@@ -442,7 +443,7 @@ fun ExerciseFilterDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                PrimaryButton("Apply filters", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+                PrimaryButton("Done", onClick = onDismiss, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Check)
             }
         }
     }
@@ -537,15 +538,19 @@ private fun ExerciseLibraryCard(
                         fg = TextPrimary
                     )
                     MetricPill(
-                        text = if (exercise.usesWeight) "Weighted" else "Bodyweight",
+                        text = "",
                         bg = if (exercise.usesWeight) CoralContainer.copy(alpha = 0.95f) else CyanContainer.copy(alpha = 0.95f),
-                        fg = if (exercise.usesWeight) CoralPrimary else CyanAccent
+                        fg = if (exercise.usesWeight) CoralPrimary else CyanAccent,
+                        icon = if (exercise.usesWeight) Icons.Rounded.FitnessCenter else Icons.Rounded.AccessibilityNew,
+                        iconLabel = if (exercise.usesWeight) "Weighted" else "Bodyweight"
                     )
                     if (exercise.runnerFriendly) {
                         MetricPill(
-                            text = "Runner",
+                            text = "",
                             bg = EmeraldContainer.copy(alpha = 0.95f),
-                            fg = EmeraldSuccess
+                            fg = EmeraldSuccess,
+                            icon = Icons.Rounded.DirectionsRun,
+                            iconLabel = "Good for runners"
                         )
                     }
                 }
@@ -557,13 +562,16 @@ private fun ExerciseLibraryCard(
                         color = SlateSurface.copy(alpha = 0.95f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text(
-                            text = "Last: ${GymFormatters.formatWeight(lastWeight.first)} ${lastWeight.second}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = EmeraldSuccess,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.History, contentDescription = "Last time", tint = EmeraldSuccess, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "${GymFormatters.formatWeight(lastWeight.first)} ${lastWeight.second}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = EmeraldSuccess,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -580,9 +588,11 @@ private fun ExerciseLibraryCard(
                     )
                     if (missingEquipment.isNotEmpty()) {
                         MetricPill(
-                            text = "Needs ${missingEquipment.first().displayName}",
+                            text = missingEquipment.first().shortName,
                             bg = AmberContainer,
-                            fg = AmberWarning
+                            fg = AmberWarning,
+                            icon = Icons.Rounded.WarningAmber,
+                            iconLabel = "Needs"
                         )
                     }
                 }
