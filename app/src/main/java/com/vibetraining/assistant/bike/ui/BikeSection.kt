@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.vibetraining.assistant.bike.BikeDevices
+import com.vibetraining.assistant.bike.ble.GearShift
 import com.vibetraining.assistant.bike.data.BikeRiders
 import com.vibetraining.assistant.bike.data.BikeSettings
 import androidx.compose.runtime.LaunchedEffect
@@ -85,9 +86,20 @@ fun BikeSection(onBack: () -> Unit) {
         Page.ScanHr -> SensorScanScreen(
             "Heart-rate strap", "Looking for heart-rate straps…", BikeDevices.heartRate,
         ) { page = Page.Setup }
-        Page.ScanClick -> SensorScanScreen(
-            "Zwift Click", "Press a button on the Click to wake it…", BikeDevices.click,
-        ) { page = Page.Setup }
+        Page.ScanClick -> {
+            var lastShift by remember { mutableStateOf<GearShift?>(null) }
+            LaunchedEffect(Unit) { BikeDevices.click.gearEvents.collect { lastShift = it } }
+            SensorScanScreen(
+                "Zwift Click",
+                "Press a button on the Click to wake it. If yours is a pair, pick the + side: + is harder, B is easier.",
+                BikeDevices.click,
+                connectedNote = when (lastShift) {
+                    GearShift.UP -> "It works: harder gear"
+                    GearShift.DOWN -> "It works: easier gear"
+                    null -> "Press a button on the Click to test it."
+                },
+            ) { page = Page.Setup }
+        }
         Page.Detail -> detail?.let { w ->
             WorkoutDetailScreen(
                 workout = w,

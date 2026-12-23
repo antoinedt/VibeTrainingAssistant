@@ -20,14 +20,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -176,12 +181,12 @@ fun BikeRideScreen(
         // Gears or ERG
         if (engine.mode == ResistanceMode.GEARS) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { engine.shiftDown() }, modifier = Modifier.weight(1f).height(56.dp)) { Text("EASIER", fontSize = 22.sp, fontFamily = Barlow, fontWeight = FontWeight.Bold) }
+                FilledTonalButton(onClick = { engine.shiftDown() }, modifier = Modifier.weight(1f).height(56.dp)) { Icon(Icons.Filled.ArrowDownward, "Easier gear", Modifier.size(32.dp)) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(80.dp)) {
                     Text("Gear", color = Lake.Muted, fontSize = 12.sp)
                     Text("${s.gear}/${s.gearCount}", color = Lake.Text, fontSize = 28.sp, fontFamily = Barlow, fontWeight = FontWeight.ExtraBold)
                 }
-                FilledTonalButton(onClick = { engine.shiftUp() }, modifier = Modifier.weight(1f).height(56.dp)) { Text("HARDER", fontSize = 22.sp, fontFamily = Barlow, fontWeight = FontWeight.Bold) }
+                FilledTonalButton(onClick = { engine.shiftUp() }, modifier = Modifier.weight(1f).height(56.dp)) { Icon(Icons.Filled.ArrowUpward, "Harder gear", Modifier.size(32.dp)) }
             }
         } else {
             Text(
