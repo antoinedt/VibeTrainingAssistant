@@ -700,7 +700,11 @@ class DriveService(private val context: Context) {
         "per day of that week under \"days\" (a list of {kind: run|bike, title, detail, optional steps " +
         "[{s: seconds, f: fraction of FTP}] for bike sessions}; an empty list is a rest day), a short " +
         "\"weekNotes\" entry keyed by $monday, and $monday added to \"handled\". " +
-        "Keep Tuesday and Thursday run-free (office days). Weigh the directives with how recent training went."
+        "Keep Tuesday and Thursday run-free (office days). Weigh the directives with how recent training went: " +
+        "in chicago_log.json each check-in's \"plan\" ({date, slot, kind, title}) is the planned session an activity " +
+        "counts for (it may have been done on another day), \"unplanned\": true marks an extra activity, and " +
+        "\"comment\" is the athlete's own note on the session. Planned sessions nothing points to were missed. " +
+        "Read the comments of the last weeks and let pain, fatigue or sessions that felt too hard shape the week."
 
     /** Task handed to the coaching Routine when a week is closed. */
     private fun endWeekTask(week: Int): String =

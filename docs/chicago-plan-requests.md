@@ -104,3 +104,27 @@ versions are never overwritten. Carry forward every earlier day and note.
 - A one-off week goes in the overrides. A change to the block itself (start date, weekly targets,
   phases, the typical week) goes in a new `chicago_plan_<n+1>.json`; overrides keep winning on
   their dates, so carry or drop them deliberately.
+
+## The log: `chicago_log.json` (matches and comments)
+
+After a Strava sync in the Calendar, Vibe asks, for each activity since the plan started, which
+planned session it was (a session can be done on another day, even in the next week) and for a
+comment. The answers go in `chicago_log.json` in the same folder:
+
+- `activities`: every Strava activity since a week before the plan start, plus Vibe indoor rides
+  (`{id, name, sport, date, start, km, moving_s, elev_m, avg_hr, effort}`).
+- `checkins`: one per activity, `id` = the activity's id:
+  - `plan`: `{date, slot, kind, title}`, the planned session it counts for. `date` is the day it
+    was planned (can differ from the activity's date), `slot` its place in that day's list.
+  - `unplanned: true`: he said it was extra, not in the plan.
+  - Neither: not answered yet.
+  - `comment`: his own words on how it went (legs, breathing, pain). `answered_at`: when.
+  - `note`, `type`, `effort`: what a Vibe indoor ride saved (the app's summary, not his words).
+
+When planning, use `plan` to see which planned sessions were done, moved or missed (a planned
+session with no check-in pointing at it was missed), and read every `comment` of the last weeks:
+pain, fatigue or a session that felt too hard should shape the next week.
+
+The Road to Chicago weekly grade counts a matched activity in the week its session was planned,
+counts planned sessions done from the matches (extra ones add km and points, not sessions), and
+Sarge's line flags a week whose comments mention pain.

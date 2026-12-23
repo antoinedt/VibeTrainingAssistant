@@ -1,6 +1,8 @@
 package com.vibetraining.assistant.road
 
+import com.vibetraining.assistant.data.ActivityMatch
 import com.vibetraining.assistant.data.CActivity
+import com.vibetraining.assistant.data.CheckIn
 import com.vibetraining.assistant.data.ChicagoPlan
 import com.vibetraining.assistant.data.ChicagoPlanData
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
@@ -412,11 +414,45 @@ object RoadGame {
         return WeekTarget(km, runs.size, max(long, week?.longKm ?: 0.0).takeIf { it > 0 } ?: long, true, bikes, lifts)
     }
 
-    fun done(monday: LocalDate, runs: List<CActivity>, gymDays: Set<LocalDate>, upTo: LocalDate? = null): WeekDone {
+    /**
+     * What was done in the week starting [monday]. Km count every run; the run count is the planned
+     * runs done: runs he matched to a planned run (or to nothing yet), and any activity he matched to
+     * a planned run. Runs he called extra add km but don't stand in for a planned one.
+     */
+    fun done(
+        monday: LocalDate,
+        runs: List<CActivity>,
+        gymDays: Set<LocalDate>,
+        upTo: LocalDate? = null,
+        checkins: Map<Long, CheckIn> = emptyMap(),
+        all: Collection<CActivity> = runs,
+    ): WeekDone {
         val end = monday.plusDays(6).let { if (upTo != null && upTo.isBefore(it)) upTo else it }
-        val r = runs.filter { !it.date.isBefore(monday) && !it.date.isAfter(end) }
+        fun inWeek(a: CActivity) = !a.date.isBefore(monday) && !a.date.isAfter(end)
+        val r = runs.filter(::inWeek)
         val g = gymDays.count { !it.isBefore(monday) && !it.isAfter(end) }
-        return WeekDone(r.sumOf { it.km }, r.size, r.maxOfOrNull { it.km } ?: 0.0, g)
+        val planRuns = sessionsDone(all.filter(::inWeek), checkins).first
+        return WeekDone(r.sumOf { it.km }, planRuns, r.maxOfOrNull { it.km } ?: 0.0, g)
+    }
+
+    /**
+     * Planned (runs, bike sessions) done in a week's activities: each planned session matched to an
+     * activity counts once, and activities not matched yet count by their sport. Extra ones don't count.
+     */
+    fun sessionsDone(week: Collection<CActivity>, checkins: Map<Long, CheckIn>): Pair<Int, Int> {
+        val slots = mutableMapOf<String, String>()
+        var runs = 0
+        var bikes = 0
+        week.forEach { a ->
+            val c = checkins[a.id]
+            when {
+                c?.plan != null -> slots["${c.plan.date}#${c.plan.slot}"] = c.plan.kind
+                c?.unplanned == true -> Unit
+                a.isRun && a.km >= 1.0 -> runs++
+                a.isRide -> bikes++
+            }
+        }
+        return (runs + slots.values.count { it == PlannedItem.RUN }) to (bikes + slots.values.count { it == PlannedItem.BIKE })
     }
 
     /** Meals and drinks of the week starting [monday], up to [upTo]. */
@@ -487,6 +523,7 @@ object RoadGame {
         grade: String? = null,
         streaks: Map<String, Int> = emptyMap(),
         h: WeekHabits = WeekHabits(),
+        checkins: Map<Long, CheckIn> = emptyMap(),
     ): WeekPoints {
         val parts = mutableListOf<Pair<String, Int>>()
         fun add(label: String, v: Double) { val r = v.roundToInt(); if (r != 0) parts += label to r }
@@ -503,7 +540,8 @@ object RoadGame {
 
         val p = rules.plan
         val lifts = liftsAsked(t, rules)
-        val matched = min(runs.size, t.runs) + min(rides.size, t.bikes) + min(gymDays, lifts)
+        val (runsDone, bikesDone) = sessionsDone(week, checkins)
+        val matched = min(runsDone, t.runs) + min(bikesDone, t.bikes) + min(gymDays, lifts)
         val asked = t.runs + t.bikes + lifts
         add("Planned sessions done", matched * p.perSession.toDouble())
         if (asked > 0 && matched >= asked) add("Every session done", p.allDone.toDouble())
@@ -557,17 +595,24 @@ object RoadGame {
     )
 
     /** Sarge's one line on a week, in his voice, from what stood out. */
-    fun sargeLine(n: Int, grade: String, t: WeekTarget, d: WeekDone, prevKm: Double?, h: WeekHabits = WeekHabits(), rules: RoadRules = RoadRules()): String {
+    fun sargeLine(
+        n: Int, grade: String, t: WeekTarget, d: WeekDone, prevKm: Double?,
+        h: WeekHabits = WeekHabits(), rules: RoadRules = RoadRules(), painNoted: Boolean = false,
+    ): String {
         fun k(v: Double) = if (v >= 10) v.roundToInt().toString() else String.format(java.util.Locale.US, "%.1f", v)
         fun pick(vararg s: String) = s[Math.floorMod(n, s.size)]
         val ratio = if (t.km > 0) d.km / t.km else 1.0
         val tooLong = t.longKm > 0 && d.longest > t.longKm * 1.15 + 1.0
         val jumped = prevKm != null && prevKm >= 10 && d.km > prevKm * 1.2 && d.km > t.km * 1.1
-        if (d.runs == 0 && d.gymDays == 0) return pick(
+        if (d.runs == 0 && d.km < 1.0 && d.gymDays == 0) return pick(
             "Nothing logged. If you were sick, rest up. If not, I'll see you Monday.",
             "Empty week, recruit. The road to Chicago doesn't run itself.",
         )
         return when {
+            painNoted -> pick(
+                "You wrote that something hurt. Not getting hurt comes first: easy days until it's gone.",
+                "Your notes say pain. Back off, recruit. A missed run beats a missed Chicago.",
+            )
             ratio > 1.2 || jumped -> pick(
                 "Too much, too soon. ${k(d.km)} km against ${k(t.km)} planned. Rest is training too.",
                 "Easy, hotshot. ${k(d.km)} km when the plan said ${k(t.km)}. Injured runners don't reach Chicago.",
@@ -635,7 +680,13 @@ object RoadGame {
         now: Long = System.currentTimeMillis(),
         rules: RoadRules = RoadRules(version = -1),
         meals: Map<LocalDate, MealDay> = emptyMap(),
+        checkins: Map<Long, CheckIn> = emptyMap(),
     ): Pair<RoadState, RoadSave> {
+        // An activity matched to a planned session counts in the week that session was planned.
+        val activities = activities.map { a ->
+            val d = ActivityMatch.countedDate(a, checkins)
+            if (d != a.date) a.copy(date = d) else a
+        }
         val start = plan.start.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val inRange = activities.filter { !it.date.isBefore(start) && !it.date.isAfter(today) }
         val runs = activities.filter { it.isRun && it.km >= 1.0 && !it.date.isBefore(start) && !it.date.isAfter(today) }
@@ -659,7 +710,7 @@ object RoadGame {
             val monday = start.plusWeeks((n - 1).toLong())
             val target = target(monday, plan, overrides, recentKm.toList(), recentLongest)
             val isCurrent = monday == thisMonday
-            val done = done(monday, runs, gymDays, if (isCurrent) today else null)
+            val done = done(monday, runs, gymDays, if (isCurrent) today else null, checkins, inRange)
             val gradeDay = monday.plusDays(8) // the Tuesday after
             val sv = savedV[n]
             val weekActs = inRange.filter { !it.date.isBefore(monday) && !it.date.isAfter(monday.plusDays(6)) }
@@ -671,7 +722,7 @@ object RoadGame {
                     val d = WeekDone(sv.km, sv.runs, sv.longest, sv.gym)
                     val st = nextStreaks(streakHits(sv.grade, sv.runs, sv.plannedRuns, sv.gym, sv.plannedLifts))
                     val pts = if (sv.points >= 0) WeekPoints(sv.points, sv.parts.toList())
-                    else weekPoints(rules, target, weekActs, done.gymDays, sv.grade, st)
+                    else weekPoints(rules, target, weekActs, done.gymDays, sv.grade, st, checkins = checkins)
                     if (sv.points < 0) savedV[n] = sv.copy(points = pts.total, parts = pts.parts.toMap(), rules = rules.version,
                         plannedLifts = liftsAsked(target, rules))
                     streak.putAll(st)
@@ -687,9 +738,10 @@ object RoadGame {
                     val pts = if (settledNow) {
                         val st = nextStreaks(streakHits(g, done.runs, target.runs, done.gymDays, liftsAsked(target, rules)))
                         streak.putAll(st)
-                        weekPoints(rules, target, weekActs, done.gymDays, g, st, h)
-                    } else weekPoints(rules, target, weekActs.filter { !it.date.isAfter(today) }, done.gymDays, h = h)
-                    val v = WeekVerdict(n, monday, target, done, g, s, sargeLine(n, g, target, done, prevKm, h, rules), settledNow, pts, h)
+                        weekPoints(rules, target, weekActs, done.gymDays, g, st, h, checkins)
+                    } else weekPoints(rules, target, weekActs.filter { !it.date.isAfter(today) }, done.gymDays, h = h, checkins = checkins)
+                    val pain = weekActs.any { a -> checkins[a.id]?.comment?.let(ActivityMatch::mentionsPain) == true }
+                    val v = WeekVerdict(n, monday, target, done, g, s, sargeLine(n, g, target, done, prevKm, h, rules, pain), settledNow, pts, h)
                     if (v.settled) savedV[n] = SavedVerdict(n, monday.toString(), g, s, v.line, round1(done.km), round1(target.km),
                         done.runs, target.runs, done.gymDays, round1(done.longest), now,
                         pts.total, pts.parts.toMap(), rules.version, liftsAsked(target, rules),
@@ -712,7 +764,7 @@ object RoadGame {
             return weekPointsTotal + rules.bossWin * won
         }
         val weekFn = { monday: LocalDate ->
-            Triple(target(monday, plan, overrides, emptyList(), recentLongest), done(monday, runs, gymDays, today), monday)
+            Triple(target(monday, plan, overrides, emptyList(), recentLongest), done(monday, runs, gymDays, today, checkins, inRange), monday)
         }
         var changed = true
         while (changed) {

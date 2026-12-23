@@ -2,13 +2,9 @@ package com.vibetraining.assistant.bike.data
 
 import android.content.Context
 import com.vibetraining.assistant.data.CActivity
-import com.vibetraining.assistant.data.CHICAGO_LOG_FILE
 import com.vibetraining.assistant.data.CheckIn
-import com.vibetraining.assistant.data.ChicagoLog
-import com.vibetraining.assistant.data.DriveService
+import com.vibetraining.assistant.data.ChicagoLogStore
 import com.vibetraining.assistant.data.Kind
-import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 
@@ -33,11 +29,6 @@ object BikeChicagoLog {
 
     /** Returns a message for the user. */
     suspend fun add(context: Context, e: Entry): String {
-        val drive = DriveService(context)
-        val cache = File(context.filesDir, CHICAGO_LOG_FILE)
-        val fromDrive = if (drive.isSignedIn()) withTimeoutOrNull(30_000) { drive.readFile(CHICAGO_LOG_FILE) }?.getOrNull() else null
-        val base = ChicagoLog.parse(fromDrive ?: runCatching { cache.readText() }.getOrNull())
-
         val id = e.stravaId ?: -e.startMillis
         val start = Instant.ofEpochMilli(e.startMillis).atZone(java.time.ZoneId.systemDefault())
         val activity = CActivity(
@@ -62,11 +53,12 @@ object BikeChicagoLog {
             note = e.note,
             savedAt = Instant.now().toString(),
         )
-        val log = base.withActivities(listOf(activity)).withCheckIn(checkIn)
-        val json = log.toJson()
-        runCatching { cache.writeText(json) }
-        if (!drive.isSignedIn()) return "Saved in the Chicago log on this phone. Open Chicago 2027 once to sign in to Drive."
-        val res = withTimeoutOrNull(30_000) { drive.writeFile(CHICAGO_LOG_FILE, json) }
-        return if (res?.isSuccess == true) "Added to the Chicago log." else "Saved on this phone; Drive didn't take it yet."
+        val msg = ChicagoLogStore.update(context) { log ->
+            val kept = log.checkins[id]
+            log.withActivities(listOf(activity)).withCheckIn(
+                kept?.copy(type = checkIn.type, effort = checkIn.effort, note = checkIn.note, savedAt = checkIn.savedAt) ?: checkIn
+            )
+        }
+        return msg ?: "Added to the Chicago log."
     }
 }

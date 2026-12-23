@@ -1,6 +1,10 @@
 package com.vibetraining.assistant.road
 
+import com.vibetraining.assistant.data.ActivityMatch
 import com.vibetraining.assistant.data.CActivity
+import com.vibetraining.assistant.data.CheckIn
+import com.vibetraining.assistant.data.PlanMatch
+import com.vibetraining.assistant.data.PlannedItem
 import com.vibetraining.assistant.data.ChicagoOverrides
 import com.vibetraining.assistant.data.ChicagoPlan
 import org.junit.Assert.assertEquals
@@ -143,6 +147,37 @@ class RoadGameTest {
         assertEquals(40, parts["Sarge's A"])
         assertEquals(30, parts[RoadGame.streakLabel("plan", 3)])
         assertTrue(RoadGame.streakLabel("lifts", 1) !in parts) // a streak counts from its second week
+    }
+
+    @Test
+    fun matchedSessionsCountInTheirPlannedWeekAndExtraOnesDont() {
+        val r = RoadRules()
+        val t = WeekTarget(15.0, 3, 6.0, true, bikes = 1, lifts = 2)
+        val m = start
+        val a = run(m, 5.0); val b = run(m.plusDays(2), 5.0); val c = run(m.plusDays(4), 5.0); val bike = ride(m.plusDays(1), 60)
+        val checkins = mapOf(
+            a.id to CheckIn(a.id, plan = PlanMatch(m.toString(), 0, PlannedItem.RUN, "Easy run")),
+            b.id to CheckIn(b.id, unplanned = true),
+            bike.id to CheckIn(bike.id, plan = PlanMatch(m.plusDays(1).toString(), 0, PlannedItem.BIKE, "Indoor bike")),
+        )
+        assertEquals(2 to 1, RoadGame.sessionsDone(listOf(a, b, c, bike), checkins))
+        val p = RoadGame.weekPoints(r, t, listOf(a, b, c, bike), gymDays = 2, checkins = checkins)
+        assertEquals(50, p.parts.toMap()["Planned sessions done"])
+
+        // Sunday's long run done on Monday of week 2 counts in week 1.
+        val late = run(start.plusDays(7), 8.0)
+        val ck = mapOf(late.id to CheckIn(late.id, plan = PlanMatch(start.plusDays(6).toString(), 0, PlannedItem.RUN, "Long run")))
+        val (st, _) = RoadGame.compute(start.plusDays(12), listOf(late), emptyList(), plan, ChicagoOverrides(), RoadSave(), checkins = ck)
+        assertEquals(8.0, st.weeks.first { it.n == 1 }.done.km, 0.01)
+    }
+
+    @Test
+    fun painInCommentsIsNoticed() {
+        assertTrue(ActivityMatch.mentionsPain("Douleur au genou gauche"))
+        assertTrue(ActivityMatch.mentionsPain("mal au mollet"))
+        assertTrue(ActivityMatch.mentionsPain("Left knee pain after 4 km"))
+        assertTrue(!ActivityMatch.mentionsPain("Pas mal du tout, jambes fraîches"))
+        assertTrue(!ActivityMatch.mentionsPain("Felt normal, easy breathing"))
     }
 
     @Test

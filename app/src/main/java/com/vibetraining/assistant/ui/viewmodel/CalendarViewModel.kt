@@ -3,8 +3,13 @@ package com.vibetraining.assistant.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.vibetraining.assistant.data.ActivityMatch
 import com.vibetraining.assistant.data.ActivityStore
 import com.vibetraining.assistant.data.CActivity
+import com.vibetraining.assistant.data.CheckIn
+import com.vibetraining.assistant.data.ChicagoLogStore
+import com.vibetraining.assistant.data.PlanSlot
+import com.vibetraining.assistant.road.RoadStore
 import com.vibetraining.assistant.data.ChicagoPlan
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
 import com.vibetraining.assistant.data.ChicagoPlanSync
@@ -16,7 +21,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
@@ -31,6 +39,46 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
         ActivityStore.init(app)
         ChicagoPlanSync.init(app)
         WeightStore.init(app)
+        ChicagoLogStore.init(app)
+    }
+
+    /** What he said about each activity: the planned session it counts for and his comment. */
+    val checkins: StateFlow<Map<Long, CheckIn>> = ChicagoLogStore.log
+        .map { it.checkins }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ChicagoLogStore.checkins)
+
+    /** Activities the match dialog walks through now, oldest first; empty when it is closed. */
+    private val _matching = MutableStateFlow<List<CActivity>>(emptyList())
+    val matching: StateFlow<List<CActivity>> = _matching.asStateFlow()
+
+    /** Activities since the plan started that still wait for a match. */
+    fun pending(): List<CActivity> = ActivityMatch.pending(
+        ActivityStore.activities.value.values, ChicagoLogStore.checkins, ChicagoPlan.state.value,
+    )
+
+    /** Opens the match dialog on everything waiting (or only [only]). */
+    fun startMatching(only: List<CActivity>? = null) {
+        _matching.value = only ?: pending()
+    }
+
+    /** Leaves [a] unanswered for now; the next sync asks again. */
+    fun skipMatch(a: CActivity) {
+        _matching.value = _matching.value.filter { it.id != a.id }
+    }
+
+    fun closeMatching() { _matching.value = emptyList() }
+
+    /** Saves which planned session [a] was ([slot] null: extra) and his comment, then moves to the next one. */
+    fun saveMatch(a: CActivity, slot: PlanSlot?, comment: String) {
+        _matching.value = _matching.value.filter { it.id != a.id }
+        viewModelScope.launch {
+            val now = java.time.Instant.now().toString()
+            val msg = runCatching {
+                ChicagoLogStore.update(getApplication()) { ActivityMatch.answer(it, a, slot, comment, now) }
+            }.getOrElse { "Couldn't save: ${it.message}" }
+            runCatching { RoadStore.refresh(getApplication()) }
+            if (msg != null) _events.send(UiEvent.Message(msg))
+        }
     }
 
     /** Body weight by date (kg), from the phone with a Drive copy. */
@@ -54,8 +102,11 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val added = ActivityStore.sync(getApplication()) { _busy.value = it }
+                runCatching { ChicagoLogStore.pull(getApplication()) }
                 _busy.value = null
                 _events.send(UiEvent.Message(newActivitiesMessage(added)))
+                val waiting = pending()
+                if (waiting.isNotEmpty()) _matching.value = waiting
             } catch (e: StravaNotConfigured) {
                 _busy.value = null
                 _events.send(UiEvent.Message(e.message!!))
@@ -77,6 +128,7 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
     fun loadPlan() {
         viewModelScope.launch { runCatching { refreshPlan() } }
         viewModelScope.launch { runCatching { WeightStore.syncWithDrive(getApplication()) } }
+        viewModelScope.launch { runCatching { ChicagoLogStore.pull(getApplication()) } }
     }
 
     /** Saves a plan request to Drive, then waits for Claude's answer if a trigger is set up. */
