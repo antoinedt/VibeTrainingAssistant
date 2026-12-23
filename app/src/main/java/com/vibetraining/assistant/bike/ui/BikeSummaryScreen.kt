@@ -73,6 +73,23 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
     val tcx = remember { TcxWriter.write(name, points) }
     val avgHr = remember { points.filter { it.heartRate > 0 }.map { it.heartRate }.average().takeIf { !it.isNaN() } }
     val hard = remember { IndoorRideEngine.classify(engine.workout).any { it == BlockKind.HARD } }
+    val fitSteps = remember {
+        val kinds = IndoorRideEngine.classify(engine.workout)
+        val anyHard = kinds.any { it == BlockKind.HARD }
+        val live = engine.state.value.workout?.steps.orEmpty()
+        engine.workout.steps.mapIndexed { i, st ->
+            FitWriter.Step(
+                seconds = st.seconds,
+                targetWatts = live.getOrNull(i)?.targetWatts ?: 0,
+                kind = when (kinds.getOrNull(i)) {
+                    BlockKind.WARMUP -> FitWriter.StepKind.WARMUP
+                    BlockKind.COOLDOWN -> FitWriter.StepKind.COOLDOWN
+                    BlockKind.HARD -> FitWriter.StepKind.WORK
+                    else -> if (anyHard) FitWriter.StepKind.RECOVERY else FitWriter.StepKind.WORK
+                },
+            )
+        }
+    }
     val score = s.workout?.overallScore ?: 0
     val fileBase = remember { "vibe-bike-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(startMillis)) }
 
@@ -162,7 +179,7 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
                     garminMsg = null
                     scope.launch {
                         val f = GarminImport.rideFile(context, fileBase)
-                        val ok = withContext(Dispatchers.IO) { runCatching { FitWriter.write(f, points) }.isSuccess }
+                        val ok = withContext(Dispatchers.IO) { runCatching { FitWriter.write(f, points, startMillis, name, fitSteps) }.isSuccess }
                         if (ok) garminFile = f else garminMsg = "Couldn't make the ride file for Garmin."
                     }
                 },
