@@ -1,6 +1,8 @@
 package com.vibetraining.assistant.ui.screens
 
+import com.vibetraining.assistant.data.ActivityMatch
 import com.vibetraining.assistant.data.ActivityStore
+import com.vibetraining.assistant.data.CheckIn
 import com.vibetraining.assistant.ui.components.rememberDriveAccess
 import com.vibetraining.assistant.ui.viewmodel.CalendarViewModel
 import com.vibetraining.assistant.ui.viewmodel.UiEvent
@@ -53,8 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vibetraining.assistant.data.CActivity
-import com.vibetraining.assistant.data.CHICAGO_LOG_FILE
-import com.vibetraining.assistant.data.ChicagoLog
+import com.vibetraining.assistant.data.ChicagoLogStore
 import com.vibetraining.assistant.data.ChicagoPlan
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
 import com.vibetraining.assistant.data.DriveService
@@ -131,7 +132,6 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
     val activity = context as ComponentActivity
     val snackbar = remember { SnackbarHostState() }
     val drive = rememberDriveAccess(snackbar, "Google sign-in didn't finish, so the plan request wasn't saved.")
-    val chicagoFile = remember { File(context.filesDir, CHICAGO_LOG_FILE) }
 
     // Same activity-scoped ViewModel as the Gym section, so the sessions are the gym's own.
     val gymViewModel: GymViewModel = viewModel(viewModelStoreOwner = activity)
@@ -139,9 +139,8 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
     val gymStatus by gymViewModel.statusMessage.collectAsState()
 
     val stravaActs by viewModel.activities.collectAsState()
-    val chicagoActs = remember(stravaActs) {
-        ChicagoLog.parse(runCatching { chicagoFile.readText() }.getOrNull()).activities
-    }
+    val chicagoLog by ChicagoLogStore.log.collectAsState()
+    val chicagoActs = chicagoLog.activities
     val allActs = remember(stravaActs, chicagoActs) { chicagoActs + stravaActs }
     val actsByDate = remember(allActs) { allActs.values.groupBy { it.date } }
     val gymByDate = remember(gymSessions) {
@@ -166,6 +165,20 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
     val requests by viewModel.requests.collectAsState()
     val planning by viewModel.planning.collectAsState()
     var showPlan by remember { mutableStateOf(false) }
+
+    // Matching synced activities to planned sessions, with his comment on each.
+    val checkins by viewModel.checkins.collectAsState()
+    val matching by viewModel.matching.collectAsState()
+    var matchTotal by remember { mutableIntStateOf(0) }
+    LaunchedEffect(matching.isEmpty()) { if (matching.isNotEmpty()) matchTotal = matching.size }
+    val waiting = remember(stravaActs, checkins, chicagoPlan) {
+        ActivityMatch.pending(stravaActs.values, checkins, chicagoPlan, today)
+    }
+    // Planned session key -> the activities that count for it.
+    val doneFor = remember(checkins, allActs) {
+        checkins.values.mapNotNull { c -> c.plan?.let { "${it.date}#${it.slot}" to c.id } }
+            .groupBy({ it.first }, { allActs[it.second] }).mapValues { (_, l) -> l.filterNotNull() }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.loadPlan()
@@ -259,6 +272,19 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
                     Text(it, style = MaterialTheme.typography.bodySmall)
                 }
             }
+            if (waiting.isNotEmpty() && matching.isEmpty() && busy == null) {
+                LakeCard(highlighted = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${waiting.size} activit${if (waiting.size == 1) "y waits" else "ies wait"} for a planned session and a comment.",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        SecondaryButton("Match", onClick = { viewModel.startMatching() })
+                    }
+                }
+            }
             if (stravaActs.isEmpty() && busy == null) {
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -335,8 +361,15 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
             if (plan.isNotEmpty()) {
                 SectionLabel("Planned" + ChicagoPlan.weekOf(selDate, chicagoPlan).let { if (it >= 1) " · Chicago 2027 week $it" else "" } +
                     if (ChicagoPlanOverrides.isOverridden(selDate, overrides)) " · planned by Claude" else "")
-                plan.forEach { p ->
-                    ItemRow(plannedColor(p), outlined = true, title = p.title, detail = p.detail)
+                plan.forEachIndexed { i, p ->
+                    val by = doneFor["$selDate#$i"].orEmpty()
+                    val doneText = by.joinToString(", ") { d ->
+                        "done" + if (d.date != selDate) " on " + d.date.format(DateTimeFormatter.ofPattern("EEE MMM d", Locale.ENGLISH)) else ""
+                    }
+                    ItemRow(
+                        plannedColor(p), outlined = by.isEmpty(), title = p.title,
+                        detail = listOf(p.detail, doneText).filter { it.isNotBlank() }.joinToString(" · ")
+                    )
                 }
             }
             SectionLabel("Done")
@@ -349,10 +382,15 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
             }
             dayActs.forEach { a ->
                 val onStrava = a.id > 0
+                val c = checkins[a.id]
+                val canMatch = a.id in stravaActs && !a.date.isBefore(chicagoPlan.start)
                 ItemRow(
                     colorFor(a), outlined = false, title = a.name.ifBlank { a.sport },
                     detail = "${a.sport} · ${activityLine(a)}" + if (onStrava) " · tap to open in Strava" else "",
-                    onClick = if (onStrava) ({ openInStrava(context, a.id) }) else null
+                    onClick = if (onStrava) ({ openInStrava(context, a.id) }) else null,
+                    extra = if (canMatch) matchLine(c) else null,
+                    actionLabel = if (!canMatch) null else if (c?.answered == true) "Edit" else "Match",
+                    onAction = { viewModel.startMatching(listOf(a)) }
                 )
             }
             dayGym.forEach { g ->
@@ -373,6 +411,20 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
             onSave = { kg -> viewModel.setWeight(d, kg); editingWeight = null },
             onRemove = { viewModel.setWeight(d, null); editingWeight = null },
             onDismiss = { editingWeight = null }
+        )
+    }
+
+    if (matching.isNotEmpty()) {
+        MatchActivityDialog(
+            queue = matching,
+            total = maxOf(matchTotal, matching.size),
+            plan = chicagoPlan,
+            overrides = overrides,
+            checkins = checkins,
+            activityLine = ::activityLine,
+            onSave = { a, slot, comment -> viewModel.saveMatch(a, slot, comment) },
+            onSkip = { viewModel.skipMatch(it) },
+            onClose = { viewModel.closeMatching() },
         )
     }
 
@@ -559,7 +611,16 @@ private fun openInStrava(context: Context, id: Long) {
 }
 
 @Composable
-private fun ItemRow(color: Color, outlined: Boolean, title: String, detail: String, onClick: (() -> Unit)? = null) {
+private fun ItemRow(
+    color: Color,
+    outlined: Boolean,
+    title: String,
+    detail: String,
+    onClick: (() -> Unit)? = null,
+    extra: String? = null,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
+) {
     Card(
         Modifier
             .fillMaxWidth()
@@ -578,9 +639,22 @@ private fun ItemRow(color: Color, outlined: Boolean, title: String, detail: Stri
                 if (detail.isNotBlank()) {
                     Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (!extra.isNullOrBlank()) {
+                    Text(extra, style = MaterialTheme.typography.bodySmall, color = Lake.Blue)
+                }
             }
+            if (actionLabel != null) TextButton(onClick = onAction) { Text(actionLabel) }
         }
     }
+}
+
+/** What a synced activity counts for, and his comment, under its row. */
+private fun matchLine(c: CheckIn?): String {
+    if (c == null || !c.answered) return "Not matched to the plan yet"
+    val fmt = DateTimeFormatter.ofPattern("EEE MMM d", Locale.ENGLISH)
+    val what = c.plan?.let { m -> "Counts for: ${m.title}" + (m.localDate?.let { " (${it.format(fmt)})" } ?: "") }
+        ?: "Extra, not in the plan"
+    return what + if (c.comment.isNotBlank()) "\n\u201C${c.comment}\u201D" else ""
 }
 
 /**

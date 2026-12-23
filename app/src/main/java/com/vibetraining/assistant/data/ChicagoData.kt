@@ -22,7 +22,8 @@ import java.time.temporal.ChronoUnit
  *     "updated": "<ISO instant>",
  *     "plan_start": "2026-12-21",
  *     "activities": [ {id, name, sport, date, start, km, moving_s, elev_m, avg_hr, effort}, … ],
- *     "checkins":   [ {id, date, type, effort, pain, where:[…], note, saved_at}, … ],
+ *     "checkins":   [ {id, date, type, effort, pain, where:[…], note, saved_at,
+ *                      plan: {date, slot, kind, title} | absent, unplanned, comment, answered_at}, … ],
  *     "weeknotes":  [ {n, text, saved_at}, … ]
  *   }
  *
@@ -354,17 +355,40 @@ internal data class CActivityFile(
     val effort: Int? = null,
 )
 
+/** The planned session an activity counts for: the day it was planned and its place in that day's list. */
+@Serializable
+data class PlanMatch(
+    val date: String,
+    val slot: Int = 0,
+    val kind: String = "",
+    val title: String = "",
+) {
+    val localDate: LocalDate? get() = runCatching { LocalDate.parse(date) }.getOrNull()
+}
+
+/**
+ * What was said about one activity (id = the activity's id). [plan] is the planned session it
+ * counts for, [unplanned] marks one he said was extra; neither set means not answered yet.
+ * [comment] is his own words; [note] is the app's summary (bike rides).
+ */
 @Serializable
 data class CheckIn(
     val id: Long,
     val date: String = "",
     val type: String = "",
-    val effort: Int = 3,
-    val pain: Int = 0,
+    val effort: Int? = null,
+    val pain: Int? = null,
     val where: List<String> = emptyList(),
     val note: String = "",
-    @SerialName("saved_at") val savedAt: String = ""
-)
+    @SerialName("saved_at") val savedAt: String = "",
+    val plan: PlanMatch? = null,
+    val unplanned: Boolean = false,
+    val comment: String = "",
+    @SerialName("answered_at") val answeredAt: String = "",
+) {
+    /** True once he said which planned session it was, or that it was extra. */
+    val answered: Boolean get() = plan != null || unplanned
+}
 
 @Serializable
 private data class WeekNoteFile(val n: Int = 0, val text: String = "")
@@ -452,9 +476,9 @@ fun chicagoAlerts(log: ChicagoLog, week: PlanWeek): List<String> {
     if (officeRuns.isNotEmpty()) out.add("Run logged on an office day (Tue/Thu). Fine once in a while, but check the next day is easy.")
     val lastChecked = log.activities.values.filter { it.isRun && log.checkins.containsKey(it.id) }
         .sortedByDescending { it.start }.take(2).map { log.checkins.getValue(it.id) }
-    if (lastChecked.size == 2 && lastChecked.all { it.pain > 2 })
+    if (lastChecked.size == 2 && lastChecked.all { (it.pain ?: 0) > 2 })
         out.add("Pain above 2/10 on your last two runs. Repeat last week, swap a run for the bike, and get it looked at.")
-    else if (lastChecked.isNotEmpty() && lastChecked[0].pain > 2)
+    else if (lastChecked.isNotEmpty() && (lastChecked[0].pain ?: 0) > 2)
         out.add("Pain ${lastChecked[0].pain}/10 on your last run. Keep the next one easy and see how it responds.")
     val unchecked = log.weekActivities(week.n).count { (it.isRun || it.isRide) && !log.checkins.containsKey(it.id) }
     if (unchecked > 0) out.add("$unchecked session${if (unchecked > 1) "s" else ""} this week waiting for a check-in.")

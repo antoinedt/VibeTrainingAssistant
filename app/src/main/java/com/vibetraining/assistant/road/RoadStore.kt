@@ -3,6 +3,7 @@ package com.vibetraining.assistant.road
 import android.content.Context
 import com.vibetraining.assistant.data.ActivityStore
 import com.vibetraining.assistant.data.AppJson
+import com.vibetraining.assistant.data.ChicagoLogStore
 import com.vibetraining.assistant.data.ChicagoPlan
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
 import com.vibetraining.assistant.data.ChicagoPlanSync
@@ -43,6 +44,7 @@ object RoadStore {
         ChicagoPlanSync.init(context)
         RoadRulesStore.init(context)
         RepasData.init(context)
+        ChicagoLogStore.init(context)
         val f = File(context.filesDir, FILE)
         file = f
         saved = runCatching { parse(f.readText()) }.getOrDefault(RoadSave())
@@ -66,6 +68,7 @@ object RoadStore {
                 saved,
                 rules = RoadRulesStore.state.value,
                 meals = RepasData.days.value,
+                checkins = ChicagoLogStore.checkins,
             )
         }
         _state.value = st
@@ -81,6 +84,7 @@ object RoadStore {
         init(context)
         val remote = DriveMirror.pull(context, FILE)?.let { runCatching { parse(it) }.getOrNull() }
         if (remote != null) synchronized(this@RoadStore) { saved = merge(saved, remote) }
+        runCatching { ChicagoLogStore.pull(context) }
         write()
         refresh(context)
         push(context)
