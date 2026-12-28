@@ -43,7 +43,7 @@ sealed interface UpdateState {
  * main builds the APK and republishes the `latest` release titled "Build <N>", where N is the
  * workflow run number and also the APK's versionCode, so "newer" is just a higher N. Android
  * never lets an app replace itself silently, so the last step is the system's own "Update this
- * app?" screen (one tap). The APK is signed with the committed debug key every build, so it
+ * app?" screen (one tap). The APK is signed with the committed key every build, so it
  * installs over the current app and keeps its data and sign-ins.
  */
 object AppUpdater {

@@ -3,6 +3,11 @@ package com.vibetraining.assistant.ui.screens
 import com.vibetraining.assistant.data.ActivityMatch
 import com.vibetraining.assistant.data.ActivityStore
 import com.vibetraining.assistant.data.CheckIn
+import com.vibetraining.assistant.data.GymLink
+import com.vibetraining.assistant.data.PainArea
+import com.vibetraining.assistant.data.painHistory
+import com.vibetraining.assistant.ui.components.ScoreBars
+import com.vibetraining.assistant.ui.components.painLine
 import com.vibetraining.assistant.ui.components.rememberDriveAccess
 import com.vibetraining.assistant.ui.viewmodel.CalendarViewModel
 import com.vibetraining.assistant.ui.viewmodel.UiEvent
@@ -140,9 +145,16 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
 
     val stravaActs by viewModel.activities.collectAsState()
     val chicagoLog by ChicagoLogStore.log.collectAsState()
-    val chicagoActs = chicagoLog.activities
-    val allActs = remember(stravaActs, chicagoActs) { chicagoActs + stravaActs }
-    val actsByDate = remember(allActs) { allActs.values.groupBy { it.date } }
+    // Everything that can count for the plan, each session once: a gym session that is also on Strava is one.
+    val matchable = remember(stravaActs, chicagoLog, gymSessions) {
+        GymLink.all(stravaActs.values, chicagoLog, gymSessions).associateBy { it.id }
+    }
+    val gymCopies = remember(stravaActs, gymSessions) { GymLink.stravaCopies(gymSessions, stravaActs.values) }
+    val allActs = remember(stravaActs, chicagoLog, matchable) { chicagoLog.activities + stravaActs + matchable }
+    // Gym sessions have their own rows and dots, so they and their Strava copies are left out here.
+    val actsByDate = remember(allActs, gymCopies) {
+        allActs.values.filter { !GymLink.isGym(it.id) && it.id !in gymCopies }.groupBy { it.date }
+    }
     val gymByDate = remember(gymSessions) {
         gymSessions.groupBy { runCatching { LocalDate.parse(it.date) }.getOrNull() }
     }
@@ -171,8 +183,8 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
     val matching by viewModel.matching.collectAsState()
     var matchTotal by remember { mutableIntStateOf(0) }
     LaunchedEffect(matching.isEmpty()) { if (matching.isNotEmpty()) matchTotal = matching.size }
-    val waiting = remember(stravaActs, checkins, chicagoPlan) {
-        ActivityMatch.pending(stravaActs.values, checkins, chicagoPlan, today)
+    val waiting = remember(matchable, checkins, chicagoPlan) {
+        ActivityMatch.pending(matchable.values, checkins, chicagoPlan, today)
     }
     // Planned session key -> the activities that count for it.
     val doneFor = remember(checkins, allActs) {
@@ -383,7 +395,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
             dayActs.forEach { a ->
                 val onStrava = a.id > 0
                 val c = checkins[a.id]
-                val canMatch = a.id in stravaActs && !a.date.isBefore(chicagoPlan.start)
+                val canMatch = a.id in matchable && !a.date.isBefore(chicagoPlan.start)
                 ItemRow(
                     colorFor(a), outlined = false, title = a.name.ifBlank { a.sport },
                     detail = "${a.sport} · ${activityLine(a)}" + if (onStrava) " · tap to open in Strava" else "",
@@ -394,12 +406,22 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
                 )
             }
             dayGym.forEach { g ->
+                // When its Strava copy was matched before gym sessions could be, that answer is the one shown.
+                val copy = gymCopies.entries.firstOrNull { it.value.id == g.id }?.key
+                val a = matchable[GymLink.activityId(g.id)] ?: copy?.let { matchable[it] }
+                val c = a?.let { checkins[it.id] }
+                val canMatch = a != null && !a.date.isBefore(chicagoPlan.start)
                 ItemRow(
                     GYM_COLOR, outlined = false, title = g.sessionName,
-                    detail = "Gym · ${GymFormatters.formatDurationShort(g.durationSeconds)} · tap for details",
-                    onClick = { viewingGym = g }
+                    detail = "Gym · ${GymFormatters.formatDurationShort(g.durationSeconds)}" +
+                        (if (copy != null) " · also on Strava" else "") + " · tap for details",
+                    onClick = { viewingGym = g },
+                    extra = if (canMatch) matchLine(c) else null,
+                    actionLabel = if (!canMatch) null else if (c?.answered == true) "Edit" else "Match",
+                    onAction = { a?.let { viewModel.startMatching(listOf(it)) } }
                 )
             }
+            PainCard(checkins, allActs, today)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -422,7 +444,7 @@ fun ActivityCalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = vi
             overrides = overrides,
             checkins = checkins,
             activityLine = ::activityLine,
-            onSave = { a, slot, comment -> viewModel.saveMatch(a, slot, comment) },
+            onSave = { a, slot, comment, pain -> viewModel.saveMatch(a, slot, comment, pain) },
             onSkip = { viewModel.skipMatch(it) },
             onClose = { viewModel.closeMatching() },
         )
@@ -654,7 +676,7 @@ private fun matchLine(c: CheckIn?): String {
     val fmt = DateTimeFormatter.ofPattern("EEE MMM d", Locale.ENGLISH)
     val what = c.plan?.let { m -> "Counts for: ${m.title}" + (m.localDate?.let { " (${it.format(fmt)})" } ?: "") }
         ?: "Extra, not in the plan"
-    return what + if (c.comment.isNotBlank()) "\n\u201C${c.comment}\u201D" else ""
+    return what + (painLine(c.painByArea)?.let { "\nPain: $it" } ?: "") + if (c.comment.isNotBlank()) "\n\u201C${c.comment}\u201D" else ""
 }
 
 /**
@@ -715,6 +737,29 @@ private fun PlanWeekDialog(
     )
 }
 
+
+/** Calf, hip and knee over the last sessions he scored, one bar per session. */
+@Composable
+private fun PainCard(checkins: Map<Long, CheckIn>, acts: Map<Long, CActivity>, today: LocalDate) {
+    val scored = remember(checkins, acts, today) { painHistory(checkins, acts, today) }
+    if (scored.isEmpty()) return
+    var picked by remember(scored) { mutableIntStateOf(scored.lastIndex) }
+    val p = scored[picked.coerceIn(scored.indices)]
+    LakeCard {
+        SectionLabel("Pain, last ${scored.size} session${if (scored.size == 1) "" else "s"}")
+        PainArea.entries.forEach { area ->
+            ScoreBars(area.label, scored.map { it.scores[area.key] ?: 0 }, PainArea.OK_UP_TO, picked, { picked = it })
+        }
+        Text(
+            "${p.date.format(DateTimeFormatter.ofPattern("EEE MMM d", Locale.ENGLISH))} · ${p.name}",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            "Tap a bar for its session. Above the dashed line (${PainArea.OK_UP_TO}) is worth easing off for.",
+            style = MaterialTheme.typography.bodySmall, color = Lake.Muted
+        )
+    }
+}
 
 private fun kgText(kg: Double) = "%.1f".format(Locale.ENGLISH, kg)
 

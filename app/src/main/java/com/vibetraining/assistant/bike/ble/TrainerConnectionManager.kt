@@ -30,7 +30,7 @@ import java.util.ArrayDeque
  * scan/connect; the UI layer requests them.
  */
 @SuppressLint("MissingPermission")
-class TrainerConnectionManager(private val appContext: Context) : BleSensor {
+class TrainerConnectionManager(private val appContext: Context) : BleSensor, TrainerLink {
 
     private val bluetoothManager =
         appContext.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?
@@ -43,7 +43,7 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
     val controlMode: StateFlow<TrainerControlMode> = _controlMode.asStateFlow()
 
     private val _trainerData = MutableStateFlow(TrainerData())
-    val trainerData: StateFlow<TrainerData> = _trainerData.asStateFlow()
+    override val trainerData: StateFlow<TrainerData> = _trainerData.asStateFlow()
 
     private val _discovered = MutableStateFlow<List<DiscoveredTrainer>>(emptyList())
     override val discovered: StateFlow<List<DiscoveredTrainer>> = _discovered.asStateFlow()
@@ -52,6 +52,11 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
     override val connectedDeviceName: StateFlow<String?> = _connectedDeviceName.asStateFlow()
 
     private var gatt: BluetoothGatt? = null
+    @Volatile override var connectedAddress: String? = null
+        private set
+    /** The trainer finished connecting and the link is still up. */
+    @Volatile private var established = false
+    @Volatile private var waiting = false
     private var controlPoint: BluetoothGattCharacteristic? = null
 
     // Single-threaded GATT operation queue: Android only allows one in flight.
@@ -63,7 +68,7 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
     private var lastSentGradePercent: Double = Double.NaN
     private var lastSentTargetWatts: Int = -1
 
-    val isBluetoothReady: Boolean get() = adapter?.isEnabled == true
+    override val bluetoothOn: Boolean get() = adapter?.isEnabled == true
 
     // ----------------------------------------------------------------- scanning
 
@@ -89,6 +94,8 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
             _connectionState.value = TrainerConnectionState.Failed
             return
         }
+        // Android refuses to start a scan that is already running.
+        stopScan()
         _discovered.value = emptyList()
         _connectionState.value = TrainerConnectionState.Scanning
 
@@ -109,7 +116,8 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
     override fun stopScan() {
         adapter?.bluetoothLeScanner?.stopScan(scanCallback)
         if (_connectionState.value == TrainerConnectionState.Scanning) {
-            _connectionState.value = TrainerConnectionState.Idle
+            // Looking for another trainer doesn't drop the one that is connected.
+            _connectionState.value = if (established) TrainerConnectionState.Connected else TrainerConnectionState.Idle
         }
     }
 
@@ -118,22 +126,50 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
     override fun connect(address: String) {
         stopScan()
         val device = adapter?.getRemoteDevice(address) ?: return
+        // A remembered device keeps the name it was paired under.
+        val known = _connectedDeviceName.value.takeIf { waiting }
+        endLink()
+        waiting = false
+        connectedAddress = address
         _connectionState.value = TrainerConnectionState.Connecting
-        _connectedDeviceName.value = device.name
-        resetGattState()
+        _connectedDeviceName.value = known
+            ?: _discovered.value.firstOrNull { it.address == address }?.name ?: device.name
         gatt = device.connectGatt(appContext, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
     }
 
     override fun disconnect() {
-        gatt?.disconnect()
-        gatt?.close()
-        resetGattState()
-        gatt = null
+        endLink()
+        waiting = false
+        connectedAddress = null
         _connectionState.value = TrainerConnectionState.Disconnected
         _connectedDeviceName.value = null
+    }
+
+    override fun waitFor(name: String) {
+        if (established) return
+        waiting = true
+        _connectedDeviceName.value = name
+        _connectionState.value = TrainerConnectionState.Connecting
+    }
+
+    override fun stopWaiting() {
+        if (!waiting) return
+        waiting = false
+        if (_connectionState.value == TrainerConnectionState.Connecting) _connectionState.value = TrainerConnectionState.Idle
+    }
+
+    /** Closes the link and forgets its last readings, so nothing stale is shown or recorded. */
+    private fun endLink() {
+        established = false
+        gatt?.disconnect()
+        gatt?.close()
+        gatt = null
+        resetGattState()
+        _trainerData.value = TrainerData()
         _controlMode.value = TrainerControlMode.Unknown
     }
 
+    @Synchronized
     private fun resetGattState() {
         opQueue.clear()
         opInFlight = false
@@ -145,14 +181,16 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (gatt != null && gatt !== g) return // a link that was replaced since
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     _connectionState.value = TrainerConnectionState.Connecting
                     g.discoverServices()
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
+                    if (gatt == null) gatt = g
+                    endLink()
                     _connectionState.value = TrainerConnectionState.Disconnected
-                    _controlMode.value = TrainerControlMode.Unknown
                 }
             }
         }
@@ -216,6 +254,7 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
             enqueue { writeControlPoint(byteArrayOf(TrainerProfiles.ControlPoint.START_OR_RESUME)) }
         }
         runQueue()
+        established = true
         _connectionState.value = TrainerConnectionState.Connected
     }
 
@@ -225,6 +264,7 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
             enqueue { subscribe(g, ch, indicate = false) }
         }
         runQueue()
+        established = true
         _connectionState.value = TrainerConnectionState.Connected
     }
 
@@ -252,7 +292,7 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
      * trainer. No-ops on power-only trainers. Coalesces rapid updates so only
      * the most recent grade is ever in flight.
      */
-    fun setSimulationGrade(gradePercent: Double) {
+    override fun setSimulationGrade(gradePercent: Double) {
         if (_controlMode.value != TrainerControlMode.Simulation) return
         if (controlPoint == null) return
         // Avoid spamming identical values.
@@ -265,6 +305,7 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
         flushPendingGrade()
     }
 
+    @Synchronized
     private fun flushPendingGrade() {
         val grade = pendingGradePercent ?: return
         if (opInFlight) return // will be retried from onCharacteristicWrite
@@ -278,7 +319,7 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
      * Push an ERG target power (watts) to the trainer for a structured workout.
      * Only changes-of-value are sent; no-ops without an FTMS control point.
      */
-    fun setTargetPower(watts: Int) {
+    override fun setTargetPower(watts: Int) {
         if (controlPoint == null) return
         if (watts == lastSentTargetWatts) return
         lastSentTargetWatts = watts
@@ -288,10 +329,12 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
 
     // ----------------------------------------------------------- GATT plumbing
 
+    @Synchronized
     private fun enqueue(op: () -> Unit) {
         opQueue.add(op)
     }
 
+    @Synchronized
     private fun runQueue() {
         if (opInFlight) return
         val next = opQueue.poll() ?: return
@@ -299,6 +342,7 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
         next()
     }
 
+    @Synchronized
     private fun operationCompleted() {
         opInFlight = false
         runQueue()
@@ -318,7 +362,7 @@ class TrainerConnectionManager(private val appContext: Context) : BleSensor {
             BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         }
         cccd.value = value
-        g.writeDescriptor(cccd)
+        if (!g.writeDescriptor(cccd)) operationCompleted()
     }
 
     @Suppress("DEPRECATION")

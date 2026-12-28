@@ -36,6 +36,16 @@ object BikeStrava {
         if (!StravaConnection.isConfigured(context)) null
         else StravaConnection.accessToken(context, needUpload = true, onStatus = onStatus)
 
+    private val DUPLICATE = Regex("""duplicate of\D*(\d+)""", RegexOption.IGNORE_CASE)
+
+    /** The activity Strava says this one is a duplicate of, or null when it says something else. */
+    internal fun duplicateOf(error: String): Long? = DUPLICATE.find(error)?.groupValues?.get(1)?.toLongOrNull()
+
+    /** A ride Strava already has is there, whatever happened to the first answer. */
+    private fun refused(error: String): StravaUploadResult =
+        if (error.contains("duplicate of", ignoreCase = true)) StravaUploadResult.Success(duplicateOf(error))
+        else StravaUploadResult.Error(error)
+
     suspend fun upload(
         context: Context,
         name: String,
@@ -67,7 +77,7 @@ object BikeStrava {
                     if (resp.code == 401 || resp.code == 403) {
                         BikeSettingsStore(context).saveStravaCanWrite(false)
                         return@use Result.failure<JSONObject>(
-                            IllegalStateException("Strava didn't allow the upload. Tap Upload again and tick the upload box.")
+                            IllegalStateException("Strava didn't allow the upload. Try again and tick the upload box.")
                         )
                     }
                     if (!resp.isSuccessful) return@use Result.failure<JSONObject>(IllegalStateException("Upload failed (${resp.code})"))
@@ -75,9 +85,7 @@ object BikeStrava {
                 }
             }.getOrElse { Result.failure<JSONObject>(it) }
             val upload = first.getOrElse { return@withContext StravaUploadResult.Error(it.message ?: "Network error") }
-            upload.optString("error").takeIf { it.isNotBlank() && it != "null" }?.let {
-                return@withContext StravaUploadResult.Error(it)
-            }
+            upload.optString("error").takeIf { it.isNotBlank() && it != "null" }?.let { return@withContext refused(it) }
             val id = upload.optLong("id")
             repeat(15) {
                 delay(2000)
@@ -86,9 +94,7 @@ object BikeStrava {
                         Request.Builder().url("$UPLOAD_URL/$id").header("Authorization", "Bearer $token").get().build()
                     ).execute().use { JSONObject(it.body?.string().orEmpty()) }
                 }.getOrNull() ?: return@withContext StravaUploadResult.Error("Couldn't check the upload")
-                status.optString("error").takeIf { it.isNotBlank() && it != "null" }?.let {
-                    return@withContext StravaUploadResult.Error(it)
-                }
+                status.optString("error").takeIf { it.isNotBlank() && it != "null" }?.let { return@withContext refused(it) }
                 if (!status.isNull("activity_id") && status.optLong("activity_id") > 0) {
                     return@withContext StravaUploadResult.Success(status.optLong("activity_id"))
                 }

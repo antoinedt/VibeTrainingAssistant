@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vibetraining.assistant.bike.BikeDevices
 import com.vibetraining.assistant.bike.ble.GearShift
-import com.vibetraining.assistant.bike.ble.TrainerConnectionState
 import com.vibetraining.assistant.bike.session.BlockKind
 import com.vibetraining.assistant.bike.session.IndoorRideEngine
 import com.vibetraining.assistant.bike.session.ResistanceMode
@@ -96,7 +95,7 @@ fun BikeRideScreen(
     onFinished: () -> Unit,
 ) {
     val s by engine.state.collectAsState()
-    val trainerState by BikeDevices.trainer.connectionState.collectAsState()
+    val trainerName by BikeDevices.trainer.connectedDeviceName.collectAsState()
     var confirmEnd by remember { mutableStateOf(false) }
     val view = LocalView.current
     DisposableEffect(Unit) {
@@ -130,9 +129,15 @@ fun BikeRideScreen(
         )
     }
     val demoBanner = @Composable {
-        if (trainerState != TrainerConnectionState.Connected) {
+        if (s.trainerLost) {
             Text(
-                "No trainer connected: this is a demo ride.",
+                "${trainerName ?: "Trainer"} isn't connected. Looking for it, recording 0\u00A0W until it's back.",
+                color = Lake.RedSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().background(Lake.RedDeep).padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        } else if (s.demo) {
+            Text(
+                "Demo ride: no trainer, so the watts are made up.",
                 color = Lake.Yellow, fontSize = 13.sp,
                 modifier = Modifier.fillMaxWidth().background(Lake.YellowDeep).padding(horizontal = 12.dp, vertical = 4.dp),
             )

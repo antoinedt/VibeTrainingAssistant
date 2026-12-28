@@ -1,8 +1,7 @@
 package com.vibetraining.assistant.bike.session
 
-import com.vibetraining.assistant.bike.ble.HeartRateManager
-import com.vibetraining.assistant.bike.ble.TrainerConnectionManager
 import com.vibetraining.assistant.bike.ble.TrainerConnectionState
+import com.vibetraining.assistant.bike.ble.TrainerLink
 import com.vibetraining.assistant.bike.physics.CyclingPhysics
 import com.vibetraining.assistant.bike.physics.VirtualGears
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +41,10 @@ data class IndoorRideState(
     val chaserGap: Float = 1f,
     /** True while the 3 s average power is under the target band. */
     val underTarget: Boolean = false,
+    /** The trainer isn't sending anything, so 0 W is recorded until it is back. */
+    val trainerLost: Boolean = false,
+    /** The power is made up because this ride has no trainer. */
+    val demo: Boolean = false,
     val workout: WorkoutLive? = null,
 )
 
@@ -50,10 +53,14 @@ data class IndoorRideState(
  * Ticks four times a second like the Bike app's RideEngine, keeps the same per-step
  * average and score, and adds what the game needs: the kind of each block, and a
  * chaser gap that closes while the rider is under target on a hard block.
+ *
+ * Power only comes from the trainer. When it drops, the ride goes on at 0 W until it is back.
+ * A [demo] ride, started with no trainer, makes up power near the target to show the game;
+ * if a trainer joins it, the made-up part is cleared.
  */
 class IndoorRideEngine(
     val workout: Workout,
-    private val trainer: TrainerConnectionManager,
+    private val trainer: TrainerLink,
     private val riderMassKg: Double,
     private val ftp: Int,
     val mode: ResistanceMode = ResistanceMode.GEARS,
@@ -61,8 +68,11 @@ class IndoorRideEngine(
     private val tolerance: Double = 0.05,
     private val bikeMassKg: Double = 8.0,
     val gears: VirtualGears = VirtualGears(),
-    private val heartRateManager: HeartRateManager? = null,
+    private val heartRate: StateFlow<Int>? = null,
+    demo: Boolean = false,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private var demo = demo
     private val stepEnds: IntArray = run {
         var acc = 0
         IntArray(workout.steps.size) { i -> acc += workout.steps[i].seconds; acc }
@@ -87,15 +97,20 @@ class IndoorRideEngine(
     private var lastRecordedSecond = -1L
     private var gap = 1.0
     private val recentPower = ArrayDeque<Int>()
-    private var trainerEverConnected = false
+    private var trainerSeen = false
+    private var lostMs = 0L
 
-    val recordedWithTrainer: Boolean get() = trainerEverConnected
+    val recordedWithTrainer: Boolean get() = trainerSeen
+    /** Whole seconds recorded at 0 W because the trainer had dropped. */
+    val lostSeconds: Long get() = lostMs / 1000
 
     fun start(scope: CoroutineScope) {
         if (loop?.isActive == true) return
-        recorder.start(System.currentTimeMillis())
-        _state.value = _state.value.copy(status = RideStatus.Running)
-        if (mode == ResistanceMode.GEARS) pushGears()
+        // A ride picked up again keeps its start and what it recorded, and waits for Resume.
+        if (recorder.startTimeMillis == 0L) {
+            recorder.start(clock())
+            _state.value = _state.value.copy(status = RideStatus.Running, demo = demo)
+        }
         loop = scope.launch {
             while (isActive) {
                 delay(TICK_MS)
@@ -140,11 +155,16 @@ class IndoorRideEngine(
         return WorkoutLive(workout.name, active, target, steps, overall, completed = active < 0)
     }
 
-    private fun tick(dt: Double) {
+    internal fun tick(dt: Double) {
         val data = trainer.trainerData.value
         val connected = trainer.connectionState.value == TrainerConnectionState.Connected
-        if (connected) trainerEverConnected = true
-        val hr = heartRateManager?.heartRate?.value?.takeIf { it > 0 } ?: data.heartRate
+        if (connected && demo) endDemo()
+        // Connected but silent counts as gone too: the last reading must not repeat for ever.
+        val hearing = connected && (data.updatedAtMillis == 0L || clock() - data.updatedAtMillis < SILENT_MS)
+        if (connected) trainerSeen = true
+        val lost = !hearing && !demo
+        if (lost && trainerSeen) lostMs += (dt * 1000).toLong()
+        val hr = heartRate?.value?.takeIf { it > 0 } ?: if (hearing) data.heartRate else 0
 
         val idx = activeStep(elapsedMs / 1000.0)
         val target = if (idx >= 0) workout.targetWatts(idx, ftp) else 0
@@ -152,9 +172,9 @@ class IndoorRideEngine(
 
         val power: Int
         val cadence: Int
-        if (connected) {
-            power = data.powerWatts
-            cadence = data.cadenceRpm
+        if (!demo) {
+            power = if (hearing) data.powerWatts else 0
+            cadence = if (hearing) data.cadenceRpm else 0
         } else {
             // Demo: follow the target in ERG; in GEARS the gear sets the watts,
             // so shifting is how you keep up, as on the real trainer.
@@ -171,12 +191,15 @@ class IndoorRideEngine(
 
         val under = idx >= 0 && target > 0 && smooth < target * (1 - tolerance)
         gap = when {
+            lost -> gap // not the rider's fault
             kind == BlockKind.HARD && under -> gap - CLOSE_PER_S * dt
             kind == BlockKind.HARD -> gap + OPEN_PER_S * dt
             else -> gap + RECOVER_PER_S * dt
         }.coerceIn(0.0, 1.0)
 
-        if (idx >= 0 && mode == ResistanceMode.ERG) trainer.setTargetPower(target)
+        // Sent on every tick (the trainer skips repeats), so a trainer that comes back gets it again.
+        if (mode == ResistanceMode.GEARS) pushGears()
+        else if (idx >= 0) trainer.setTargetPower(target)
 
         distance += CyclingPhysics.distanceStep(speedMs, dt)
         elapsedMs += (dt * 1000).toLong()
@@ -197,7 +220,9 @@ class IndoorRideEngine(
             energyKilojoules = energyJoules / 1000.0,
             blockKind = kind,
             chaserGap = gap.toFloat(),
-            underTarget = under,
+            underTarget = under && !lost,
+            trainerLost = lost,
+            demo = demo,
             workout = live(elapsedMs / 1000.0),
         )
 
@@ -208,6 +233,72 @@ class IndoorRideEngine(
                     CyclingPhysics.msToKmh(speedMs), power, cadence, hr),
             )
         }
+    }
+
+    /** A trainer joined a demo ride: from here on it's real, and the made-up power goes. */
+    private fun endDemo() {
+        demo = false
+        recorder.clearPower()
+        energyJoules = 0.0
+        stepEnergy.fill(0.0)
+        recentPower.clear()
+    }
+
+    /** The ride as it stands, to write to the phone. */
+    fun snapshot(): RideSnapshot = RideSnapshot(
+        startMillis = recorder.startTimeMillis,
+        workoutId = workout.id,
+        workoutName = workout.name,
+        difficulty = workout.difficulty,
+        steps = workout.steps.map { RideSnapshot.Step(it.seconds, it.ftpFraction) },
+        ftp = ftp,
+        mode = mode.name,
+        riderMassKg = riderMassKg,
+        demo = demo,
+        elapsedMs = elapsedMs,
+        distance = distance,
+        speedMs = speedMs,
+        energyJoules = energyJoules,
+        stepEnergy = stepEnergy.toList(),
+        stepTime = stepTime.toList(),
+        gear = gears.current,
+        trainerSeen = trainerSeen,
+        lostMs = lostMs,
+        points = recorder.snapshot().map {
+            RideSnapshot.Point(it.timeMillis - recorder.startTimeMillis, it.distanceMeters, it.speedKmh, it.powerWatts, it.cadenceRpm, it.heartRate)
+        },
+        finished = _state.value.status == RideStatus.Finished,
+        savedAt = clock(),
+    )
+
+    /** Puts a stored ride back: ended if it was ended, else paused where it was. */
+    private fun restore(r: RideSnapshot) {
+        recorder.start(r.startMillis, r.points.map {
+            TrackPoint(r.startMillis + it.t, 0.0, 0.0, 0.0, it.d, it.kmh, it.watts, it.rpm, it.bpm)
+        })
+        elapsedMs = r.elapsedMs
+        distance = r.distance
+        speedMs = r.speedMs
+        energyJoules = r.energyJoules
+        r.stepEnergy.take(stepEnergy.size).forEachIndexed { i, v -> stepEnergy[i] = v }
+        r.stepTime.take(stepTime.size).forEachIndexed { i, v -> stepTime[i] = v }
+        gears.selectGear(r.gear)
+        trainerSeen = r.trainerSeen
+        lostMs = r.lostMs
+        val sec = elapsedMs / 1000
+        lastRecordedSecond = sec
+        _state.value = _state.value.copy(
+            status = if (r.finished) RideStatus.Finished else RideStatus.Paused,
+            elapsedSeconds = sec,
+            elapsedMillis = elapsedMs,
+            distanceMeters = distance,
+            gear = gears.current,
+            avgPowerWatts = if (sec > 0) (energyJoules / sec).toInt() else 0,
+            energyKilojoules = energyJoules / 1000.0,
+            blockKind = activeStep(elapsedMs / 1000.0).let { if (it >= 0) kinds[it] else BlockKind.COOLDOWN },
+            demo = demo,
+            workout = live(elapsedMs / 1000.0),
+        )
     }
 
     private fun pushGears() = trainer.setSimulationGrade(CyclingPhysics.gradeToPercent(gears.gradeOffset()))
@@ -227,6 +318,21 @@ class IndoorRideEngine(
     companion object {
         private const val TICK_MS = 250L
         private const val DEMO_WATTS = 120
+        /** Trainers report about once a second; this long without a word means the link is dead. */
+        private const val SILENT_MS = 5_000L
+
+        /** The ride in [r], ready to carry on or to save. */
+        fun from(r: RideSnapshot, trainer: TrainerLink, heartRate: StateFlow<Int>? = null): IndoorRideEngine =
+            IndoorRideEngine(
+                workout = r.workout,
+                trainer = trainer,
+                riderMassKg = r.riderMassKg,
+                ftp = r.ftp,
+                mode = runCatching { ResistanceMode.valueOf(r.mode) }.getOrDefault(ResistanceMode.GEARS),
+                heartRate = heartRate,
+                demo = r.demo,
+            ).also { it.restore(r) }
+
         /** 3 s of ticks for the under-target check, so one weak pedal stroke doesn't count. */
         private const val SMOOTH_TICKS = 12
         /** Full gap to caught in about 20 s under target; back to safe in about 30 s on target. */

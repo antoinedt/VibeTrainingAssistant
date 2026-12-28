@@ -3,8 +3,6 @@ package com.vibetraining.assistant.bike.ui
 import com.vibetraining.assistant.ui.components.SecondaryButton
 import com.vibetraining.assistant.ui.components.PrimaryButton
 import com.vibetraining.assistant.ui.theme.ScreenTitle
-import android.Manifest
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -32,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,28 +44,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.vibetraining.assistant.bike.ble.BleSensor
+import com.vibetraining.assistant.bike.BikeDevices
+import com.vibetraining.assistant.bike.BikeRole
 import com.vibetraining.assistant.bike.ble.TrainerConnectionState
 
 /** Scan for and connect one Bluetooth device: trainer, heart-rate strap or Zwift Click. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SensorScanScreen(title: String, subtitle: String, sensor: BleSensor, connectedNote: String? = null, onBack: () -> Unit) {
+fun SensorScanScreen(title: String, subtitle: String, role: BikeRole, connectedNote: String? = null, onBack: () -> Unit) {
+    val sensor = BikeDevices.sensor(role)
+    val saved by BikeDevices.saved.collectAsState()
     val state by sensor.connectionState.collectAsState()
     val discovered by sensor.discovered.collectAsState()
     val connectedName by sensor.connectedDeviceName.collectAsState()
     var granted by remember { mutableStateOf(false) }
-    val perms = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-    }
+    val perms = remember { BikeDevices.permissions() }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         granted = r.values.all { it }
         if (granted && sensor.connectionState.value != TrainerConnectionState.Connected) sensor.startScan()
     }
+    // Stop looking for the remembered one first, so it can't connect while another is picked.
+    DisposableEffect(Unit) {
+        BikeDevices.beginPairing(role)
+        onDispose { sensor.stopScan(); BikeDevices.endPairing(role) }
+    }
     LaunchedEffect(Unit) { launcher.launch(perms) }
-    DisposableEffect(Unit) { onDispose { sensor.stopScan() } }
 
     Scaffold(topBar = {
         TopAppBar(
@@ -96,7 +98,20 @@ fun SensorScanScreen(title: String, subtitle: String, sensor: BleSensor, connect
                 SecondaryButton("Scan again", onClick = { if (granted) sensor.startScan() else launcher.launch(perms) })
                 if (state == TrainerConnectionState.Connected) {
                     Spacer(Modifier.width(8.dp))
-                    SecondaryButton("Disconnect", onClick = { sensor.disconnect() })
+                    SecondaryButton("Disconnect", onClick = { BikeDevices.disconnect(role) })
+                }
+            }
+            saved[role]?.let { d ->
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Remembered: ${d.name}", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Connects by itself. Pick another below to use that one instead.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { BikeDevices.forget(role) }) { Text("Forget") }
                 }
             }
             Spacer(Modifier.height(12.dp))

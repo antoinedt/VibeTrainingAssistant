@@ -94,15 +94,17 @@ class ZwiftClickManager(appContext: Context) :
         writeCharacteristic(ZWIFT_SERVICE_NEW, ZWIFT_CONTROL, payload)
     }
 
-    private companion object {
-        const val HANDSHAKE_GAP_MS = 100L
-        const val KEEP_ALIVE_MS = 3_000L
+    companion object {
+        private const val HANDSHAKE_GAP_MS = 100L
+        private const val KEEP_ALIVE_MS = 3_000L
 
-        val ZWIFT_SERVICE: UUID = UUID.fromString("00000001-19ca-4651-86e5-fa29dcdd09d1")
+        private val ZWIFT_SERVICE: UUID = UUID.fromString("00000001-19ca-4651-86e5-fa29dcdd09d1")
         /** Some newer firmware moves the same characteristics here. */
-        val ZWIFT_SERVICE_NEW: UUID = UUID.fromString("0000fc82-0000-1000-8000-00805f9b34fb")
-        val ZWIFT_MEASUREMENT: UUID = UUID.fromString("00000002-19ca-4651-86e5-fa29dcdd09d1")
-        val ZWIFT_CONTROL: UUID = UUID.fromString("00000003-19ca-4651-86e5-fa29dcdd09d1")
-        val ZWIFT_RESPONSE: UUID = UUID.fromString("00000004-19ca-4651-86e5-fa29dcdd09d1")
+        private val ZWIFT_SERVICE_NEW: UUID = UUID.fromString("0000fc82-0000-1000-8000-00805f9b34fb")
+        private val ZWIFT_MEASUREMENT: UUID = UUID.fromString("00000002-19ca-4651-86e5-fa29dcdd09d1")
+        private val ZWIFT_CONTROL: UUID = UUID.fromString("00000003-19ca-4651-86e5-fa29dcdd09d1")
+        private val ZWIFT_RESPONSE: UUID = UUID.fromString("00000004-19ca-4651-86e5-fa29dcdd09d1")
+        /** What a Click advertises. */
+        val SERVICES = listOf(ZWIFT_SERVICE, ZWIFT_SERVICE_NEW)
     }
 }

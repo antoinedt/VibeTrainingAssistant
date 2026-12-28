@@ -9,7 +9,9 @@ import java.io.File
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /*
  * Chicago Marathon 2027.
@@ -23,6 +25,7 @@ import java.time.temporal.ChronoUnit
  *     "plan_start": "2026-12-21",
  *     "activities": [ {id, name, sport, date, start, km, moving_s, elev_m, avg_hr, effort}, … ],
  *     "checkins":   [ {id, date, type, effort, pain, where:[…], note, saved_at,
+ *                      pain_by_area: {calf, hip, knee} (0 to 10) | absent when not asked,
  *                      plan: {date, slot, kind, title} | absent, unplanned, comment, answered_at}, … ],
  *     "weeknotes":  [ {n, text, saved_at}, … ]
  *   }
@@ -310,6 +313,21 @@ data class CActivity(
     val isRide: Boolean get() = sport.contains("Ride", ignoreCase = true) || sport.contains("Cycl", ignoreCase = true)
     val isStrength: Boolean get() = sport.contains("Weight", ignoreCase = true) ||
         sport.contains("Workout", ignoreCase = true) || sport.contains("Crossfit", ignoreCase = true)
+    /** When it started, local time; null when the file doesn't say. */
+    val startTime: LocalDateTime? get() = runCatching { LocalDateTime.parse(start.take(19)) }.getOrNull()
+
+    internal fun startGapMinutes(o: CActivity): Long? {
+        val a = startTime ?: return null
+        val b = o.startTime ?: return null
+        return abs(ChronoUnit.MINUTES.between(a, b))
+    }
+
+    /** Two records of one ride: started within a few minutes of each other and about as long. */
+    fun sameRideAs(o: CActivity): Boolean {
+        val gap = startGapMinutes(o) ?: return false
+        return gap <= 5 && abs(movingSec - o.movingSec) <= maxOf(300, movingSec / 4)
+    }
+
     val paceSec: Int? get() = if (isRun && km > 0.2) (movingSec / km).toInt() else null
 
     internal fun toFile() = CActivityFile(
@@ -369,7 +387,9 @@ data class PlanMatch(
 /**
  * What was said about one activity (id = the activity's id). [plan] is the planned session it
  * counts for, [unplanned] marks one he said was extra; neither set means not answered yet.
- * [comment] is his own words; [note] is the app's summary (bike rides).
+ * [comment] is his own words; [note] is the app's summary (bike rides). [painByArea] is his 0 to 10
+ * score per [PainArea], null when he wasn't asked or didn't say; [pain] is then the highest of them
+ * and [where] the areas above 0. (Rides saved by older builds have pain 0 without having asked.)
  */
 @Serializable
 data class CheckIn(
@@ -379,6 +399,7 @@ data class CheckIn(
     val effort: Int? = null,
     val pain: Int? = null,
     val where: List<String> = emptyList(),
+    @SerialName("pain_by_area") val painByArea: Map<String, Int>? = null,
     val note: String = "",
     @SerialName("saved_at") val savedAt: String = "",
     val plan: PlanMatch? = null,
@@ -388,6 +409,35 @@ data class CheckIn(
 ) {
     /** True once he said which planned session it was, or that it was extra. */
     val answered: Boolean get() = plan != null || unplanned
+
+    /** With his scores put in; null leaves what was there. */
+    fun withPain(scores: Map<String, Int>?): CheckIn = if (scores.isNullOrEmpty()) this else copy(
+        pain = scores.values.max(),
+        where = PainArea.entries.map { it.key }.filter { (scores[it] ?: 0) > 0 },
+        painByArea = scores,
+    )
+}
+
+/** One session he scored for pain. */
+data class PainScore(val date: LocalDate, val name: String, val scores: Map<String, Int>)
+
+/** The sessions of the last 12 weeks he scored, oldest first, at most [max]. */
+fun painHistory(checkins: Map<Long, CheckIn>, acts: Map<Long, CActivity>, today: LocalDate, max: Int = 30): List<PainScore> =
+    checkins.values.mapNotNull { c ->
+        val scores = c.painByArea ?: return@mapNotNull null
+        val a = acts[c.id]
+        val date = a?.date ?: runCatching { LocalDate.parse(c.date.take(10)) }.getOrNull() ?: return@mapNotNull null
+        (a?.start ?: c.date) to PainScore(date, a?.name.orEmpty().ifBlank { a?.sport ?: "Session" }, scores)
+    }.filter { !it.second.date.isBefore(today.minusWeeks(12)) }.sortedBy { it.first }.takeLast(max).map { it.second }
+
+/** The three spots worth watching, scored 0 to 10 after a session. */
+enum class PainArea(val key: String, val label: String) {
+    CALF("calf", "Calf"), HIP("hip", "Hip"), KNEE("knee", "Knee");
+
+    companion object {
+        /** Up to this it is fine to carry on as planned. */
+        const val OK_UP_TO = 2
+    }
 }
 
 @Serializable
@@ -421,6 +471,51 @@ data class ChicagoLog(
 
     fun withActivities(fresh: List<CActivity>): ChicagoLog =
         copy(activities = activities + fresh.associateBy { it.id })
+
+    /**
+     * Moves everything said about [from] to activity [to], the same session under its other id,
+     * and drops [from]. When both were answered, the answer given for [to] stays.
+     */
+    fun rekeyed(from: Long, to: Long): ChicagoLog {
+        if (from == to) return this
+        val a = checkins[from]
+        val b = checkins[to]
+        val c = when {
+            a == null -> b
+            b == null -> a.copy(id = to)
+            else -> {
+                val said = if (b.answered || !a.answered) b else a
+                b.copy(
+                    type = b.type.ifBlank { a.type }, effort = b.effort ?: a.effort, note = b.note.ifBlank { a.note },
+                    pain = if (b.painByArea != null) b.pain else a.pain ?: b.pain,
+                    where = if (b.painByArea != null) b.where else a.where,
+                    painByArea = b.painByArea ?: a.painByArea,
+                    plan = said.plan, unplanned = said.unplanned,
+                    comment = b.comment.ifBlank { a.comment },
+                    answeredAt = maxOf(a.answeredAt, b.answeredAt), savedAt = maxOf(a.savedAt, b.savedAt),
+                )
+            }
+        }
+        return copy(activities = activities - from, checkins = (checkins - from).let { if (c != null) it + (to to c) else it })
+    }
+
+    /**
+     * An indoor ride logged without Strava can reach Strava later through Garmin. Once the Strava
+     * copy is here, the app's own copy is dropped and what was said about it moves over.
+     */
+    fun withoutDoubles(): ChicagoLog {
+        val own = activities.values.filter { it.id < 0 && it.isRide }
+        if (own.isEmpty()) return this
+        var log = this
+        val used = mutableSetOf<Long>()
+        own.sortedBy { it.start }.forEach { mine ->
+            val twin = activities.values.filter { it.id > 0 && it.isRide && it.id !in used && mine.sameRideAs(it) }
+                .minByOrNull { mine.startGapMinutes(it) ?: Long.MAX_VALUE } ?: return@forEach
+            used += twin.id
+            log = log.rekeyed(mine.id, twin.id)
+        }
+        return log
+    }
 
     fun withCheckIn(c: CheckIn): ChicagoLog = copy(checkins = checkins + (c.id to c))
 

@@ -86,14 +86,17 @@ object ActivityMatch {
         checkins[a.id]?.plan?.localDate ?: a.date
 
     /** Saves the answer for [a] into its check-in, keeping what the check-in already held. */
-    fun answer(log: ChicagoLog, a: CActivity, slot: PlanSlot?, comment: String, now: String): ChicagoLog {
+    fun answer(
+        log: ChicagoLog, a: CActivity, slot: PlanSlot?, comment: String, now: String,
+        pain: Map<String, Int>? = null,
+    ): ChicagoLog {
         val old = log.checkins[a.id]
         val c = (old ?: CheckIn(id = a.id, date = a.date.toString(), savedAt = now)).copy(
             plan = slot?.toMatch(),
             unplanned = slot == null,
             comment = comment.trim(),
             answeredAt = now,
-        )
+        ).withPain(pain)
         return log.withActivities(listOf(a)).withCheckIn(c)
     }
 
@@ -104,4 +107,8 @@ object ActivityMatch {
 
     /** True when a comment mentions pain or an injury (English or French). */
     fun mentionsPain(text: String): Boolean = PAIN.containsMatchIn(text)
+
+    /** Pain worth a warning: scored above [PainArea.OK_UP_TO], or named in a comment he gave no scores with. */
+    fun hurt(c: CheckIn): Boolean =
+        c.painByArea?.values?.any { it > PainArea.OK_UP_TO } ?: mentionsPain(c.comment)
 }

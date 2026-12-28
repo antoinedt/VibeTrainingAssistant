@@ -26,11 +26,14 @@ jobs:
       - name: Set Android SDK path
         run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Run the unit tests
+        run: gradle testDebugUnitTest
+
+      - name: Build the release APK
+        run: gradle assembleRelease
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk VibeTraining.apk
+        run: cp app/build/outputs/apk/release/app-release.apk VibeTraining.apk
 
       - name: Delete existing latest release
         run: gh release delete latest --yes || true

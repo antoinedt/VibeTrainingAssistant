@@ -8,11 +8,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Row
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.vibetraining.assistant.bike.ActiveRide
 import com.vibetraining.assistant.bike.BikeDevices
+import com.vibetraining.assistant.bike.BikeRole
+import com.vibetraining.assistant.bike.ble.TrainerConnectionState
+import com.vibetraining.assistant.bike.data.BikeSettingsStore
+import com.vibetraining.assistant.bike.data.RideStore
+import com.vibetraining.assistant.bike.session.RideSnapshot
+import com.vibetraining.assistant.bike.session.RideStatus
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.vibetraining.assistant.bike.ble.GearShift
 import com.vibetraining.assistant.bike.data.BikeRiders
 import com.vibetraining.assistant.bike.data.BikeSettings
@@ -28,11 +45,13 @@ private enum class Page { Setup, ScanTrainer, ScanHr, ScanClick, Detail, Ride, S
 @Composable
 fun BikeSection(onBack: () -> Unit) {
     val context = LocalContext.current
-    remember { BikeDevices.init(context); CustomWorkouts.init(context); true }
+    remember { BikeDevices.init(context); CustomWorkouts.init(context); RideStore.init(context); true }
     LaunchedEffect(Unit) { runCatching { CustomWorkouts.syncWithDrive(context) } }
     val scope = rememberCoroutineScope()
+    val engine by ActiveRide.engine.collectAsState()
     var page by remember { mutableStateOf(Page.Setup) }
-    var engine by remember { mutableStateOf<IndoorRideEngine?>(null) }
+    /** Start was pressed while the remembered trainer isn't connected: what to start once he chose. */
+    var askTrainer by remember { mutableStateOf<Pair<Workout, BikeSettings>?>(null) }
     var theme by remember { mutableStateOf("chicago") }
     var rider by remember { mutableStateOf(BikeRiders.DEFAULT) }
     var look by remember { mutableStateOf<GameLook?>(null) }
@@ -41,7 +60,9 @@ fun BikeSection(onBack: () -> Unit) {
     var detail by remember { mutableStateOf<Workout?>(null) }
     var detailFtp by remember { mutableStateOf(200) }
 
-    fun start(w: Workout, s: BikeSettings) {
+    /** Dresses the game for [ride] and shows it, or its summary when it was already ended. */
+    fun show(ride: IndoorRideEngine, s: BikeSettings) {
+        val w = ride.workout
         val kinds = IndoorRideEngine.classify(w)
         steps = w.steps.mapIndexed { i, st ->
             GameStep(
@@ -56,16 +77,49 @@ fun BikeSection(onBack: () -> Unit) {
         look = l
         theme = l.theme
         rider = l.rider
-        engine = IndoorRideEngine(
+        page = if (ride.state.value.status == RideStatus.Finished) Page.Summary else Page.Ride
+    }
+
+    fun begin(w: Workout, s: BikeSettings, demo: Boolean) {
+        val ride = IndoorRideEngine(
             workout = w,
             trainer = BikeDevices.trainer,
             riderMassKg = s.weightKg.toDouble(),
             ftp = s.ftp,
             mode = s.mode,
-            heartRateManager = BikeDevices.heartRate,
-        ).also { it.start(scope) }
-        page = Page.Ride
+            heartRate = BikeDevices.heartRate.heartRate,
+            demo = demo,
+        )
+        ActiveRide.begin(ride)
+        show(ride, s)
     }
+
+    fun start(w: Workout, s: BikeSettings) {
+        val connected = BikeDevices.trainer.connectionState.value == TrainerConnectionState.Connected
+        if (!connected && BikeDevices.saved.value[BikeRole.TRAINER] != null) askTrainer = w to s
+        else begin(w, s, demo = !connected)
+    }
+
+    fun reopen(r: RideSnapshot, finish: Boolean) {
+        scope.launch {
+            val ride = IndoorRideEngine.from(
+                if (finish) r.copy(finished = true) else r, BikeDevices.trainer, BikeDevices.heartRate.heartRate,
+            )
+            if (finish && !r.finished) RideStore.update(r.startMillis) { it.copy(finished = true) }
+            ActiveRide.begin(ride)
+            show(ride, BikeSettingsStore(context).settings.first())
+        }
+    }
+
+    // A ride that was going when the screen was rebuilt: back to it.
+    LaunchedEffect(Unit) {
+        ActiveRide.engine.value?.let { show(it, BikeSettingsStore(context).settings.first()) }
+    }
+    DisposableEffect(Unit) {
+        BikeDevices.open()
+        onDispose { if (ActiveRide.engine.value == null) BikeDevices.close() }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ActiveRide.saveNow() }
 
     BackHandler(enabled = page == Page.ScanTrainer || page == Page.ScanHr || page == Page.ScanClick) { page = Page.Setup }
 
@@ -79,12 +133,13 @@ fun BikeSection(onBack: () -> Unit) {
             onSelect = { selectedId = it.id },
             onOpen = { w, ftp -> detail = w; detailFtp = ftp; page = Page.Detail },
             onStart = ::start,
+            onReopenRide = ::reopen,
         )
         Page.ScanTrainer -> SensorScanScreen(
-            "Smart trainer", "Looking for trainers (FTMS or power)…", BikeDevices.trainer,
+            "Smart trainer", "Looking for trainers (FTMS or power)…", BikeRole.TRAINER,
         ) { page = Page.Setup }
         Page.ScanHr -> SensorScanScreen(
-            "Heart-rate strap", "Looking for heart-rate straps…", BikeDevices.heartRate,
+            "Heart-rate strap", "Looking for heart-rate straps…", BikeRole.HEART_RATE,
         ) { page = Page.Setup }
         Page.ScanClick -> {
             var lastShift by remember { mutableStateOf<GearShift?>(null) }
@@ -92,7 +147,7 @@ fun BikeSection(onBack: () -> Unit) {
             SensorScanScreen(
                 "Zwift Click",
                 "Press a button on the Click to wake it. If yours is a pair, pick the + side: + is harder, B is easier.",
-                BikeDevices.click,
+                BikeRole.CLICK,
                 connectedNote = when (lastShift) {
                     GearShift.UP -> "It works: harder gear"
                     GearShift.DOWN -> "It works: easier gear"
@@ -110,7 +165,23 @@ fun BikeSection(onBack: () -> Unit) {
         } ?: run { page = Page.Setup }
         Page.Ride -> engine?.let { BikeRideScreen(it, theme, rider, steps, look?.chaser, look?.coach ?: "sarge", look?.chaseAll == true) { page = Page.Summary } } ?: run { page = Page.Setup }
         Page.Summary -> engine?.let {
-            BikeSummaryScreen(it) { it.discard(); engine = null; page = Page.Setup }
+            BikeSummaryScreen(it) { ActiveRide.end(); page = Page.Setup }
         } ?: run { page = Page.Setup }
+    }
+
+    askTrainer?.let { (w, s) ->
+        val name = BikeDevices.saved.value[BikeRole.TRAINER]?.name ?: "Your trainer"
+        AlertDialog(
+            onDismissRequest = { askTrainer = null },
+            title = { Text("$name isn't connected") },
+            text = { Text("Turn the pedals to wake it up. If you start now, 0 W is recorded until it joins.") },
+            confirmButton = { TextButton(onClick = { askTrainer = null; begin(w, s, demo = false) }) { Text("Start anyway") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { askTrainer = null; begin(w, s, demo = true) }) { Text("Demo ride") }
+                    TextButton(onClick = { askTrainer = null }) { Text("Wait") }
+                }
+            },
+        )
     }
 }

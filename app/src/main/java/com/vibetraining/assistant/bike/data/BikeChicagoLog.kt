@@ -10,9 +10,10 @@ import java.time.LocalDate
 
 /**
  * Adds a finished indoor ride to the Chicago log (chicago_log.json): the ride
- * itself plus a check-in carrying the workout, score and effort. When the ride
+ * itself plus a check-in carrying the workout, score, effort and pain. When the ride
  * went to Strava, its Strava id is used so the next Strava sync merges with it
- * instead of adding a second copy.
+ * instead of adding a second copy. Adding the same ride again updates it, and moves
+ * it to its Strava id if a retry got it there.
  */
 object BikeChicagoLog {
     data class Entry(
@@ -25,6 +26,7 @@ object BikeChicagoLog {
         val hard: Boolean,
         val effort: Int,
         val note: String,
+        val pain: Map<String, Int>? = null,
     )
 
     /** Returns a message for the user. */
@@ -48,15 +50,15 @@ object BikeChicagoLog {
             date = LocalDate.now().toString(),
             type = if (e.hard) Kind.HARD_BIKE else Kind.BIKE,
             effort = e.effort,
-            pain = 0,
-            where = emptyList(),
             note = e.note,
             savedAt = Instant.now().toString(),
-        )
+        ).withPain(e.pain)
         val msg = ChicagoLogStore.update(context) { log ->
-            val kept = log.checkins[id]
-            log.withActivities(listOf(activity)).withCheckIn(
-                kept?.copy(type = checkIn.type, effort = checkIn.effort, note = checkIn.note, savedAt = checkIn.savedAt) ?: checkIn
+            val moved = if (e.stravaId != null) log.rekeyed(-e.startMillis, e.stravaId) else log
+            val kept = moved.checkins[id]
+            moved.withActivities(listOf(activity)).withCheckIn(
+                kept?.copy(type = checkIn.type, effort = checkIn.effort, note = checkIn.note, savedAt = checkIn.savedAt)
+                    ?.withPain(e.pain) ?: checkIn
             )
         }
         return msg ?: "Added to the Chicago log."

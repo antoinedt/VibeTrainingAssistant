@@ -1,6 +1,7 @@
 package com.vibetraining.assistant.road
 
 import android.content.Context
+import com.vibetraining.assistant.data.ActivityMatch
 import com.vibetraining.assistant.data.ActivityStore
 import com.vibetraining.assistant.data.AppJson
 import com.vibetraining.assistant.data.ChicagoLogStore
@@ -8,6 +9,7 @@ import com.vibetraining.assistant.data.ChicagoPlan
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
 import com.vibetraining.assistant.data.ChicagoPlanSync
 import com.vibetraining.assistant.data.DriveMirror
+import com.vibetraining.assistant.data.GymLink
 import com.vibetraining.assistant.gym.data.GymRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,22 +55,24 @@ object RoadStore {
     /** Works the state out again from what is on the phone. Saves when something new was settled. */
     suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
         init(context)
-        val gym = runCatching {
-            GymRepository(context.applicationContext).loadAllCompletedSessions()
-                .mapNotNull { runCatching { LocalDate.parse(it.date.take(10)) }.getOrNull() }
-        }.getOrDefault(emptyList())
+        val sessions = runCatching { GymRepository(context.applicationContext).loadAllCompletedSessions() }.getOrDefault(emptyList())
+        val log = ChicagoLogStore.log.value
+        // Each session once, also when it is both in the app and on Strava.
+        val (gymActs, acts) = GymLink.all(ActivityStore.activities.value.values, log, sessions).partition { GymLink.isGym(it.id) }
+        // A gym session matched to a planned one counts on the day that one was planned.
         val today = LocalDate.now()
+        val gym = gymActs.map { a -> ActivityMatch.countedDate(a, log.checkins).takeIf { !it.isAfter(today) } ?: a.date }
         val (st, newSave) = synchronized(this@RoadStore) {
             RoadGame.compute(
                 today,
-                ActivityStore.activities.value.values,
+                acts,
                 gym,
                 ChicagoPlan.state.value,
                 ChicagoPlanOverrides.state.value,
                 saved,
                 rules = RoadRulesStore.state.value,
                 meals = RepasData.days.value,
-                checkins = ChicagoLogStore.checkins,
+                checkins = log.checkins,
             )
         }
         _state.value = st

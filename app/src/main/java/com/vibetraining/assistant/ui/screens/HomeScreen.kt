@@ -44,9 +44,8 @@ fun HomeScreen(
     // "still loading" apart from "loaded but empty" (which means → Settings).
     val prefs by prefsManager.preferences.collectAsState(initial = null)
 
-    // Strava sync now lives in Log Chicago 26 (Archive) (a manual button next to
-    // "End week"), so Home no longer syncs. It only steers a first-run user to
-    // Settings when Strava credentials haven't been entered yet.
+    // The Today card syncs Strava once it is connected. A first-run user without
+    // Strava credentials is steered to Settings.
     LaunchedEffect(prefs?.stravaClientId, prefs?.stravaClientSecret) {
         val p = prefs ?: return@LaunchedEffect
         if (p.stravaClientId.isBlank() || p.stravaClientSecret.isBlank()) onSettings()
@@ -89,6 +88,8 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            TodayCard(onBike = onBike, onGym = onGym, onCalendar = onCalendar)
 
             RoadHomeCard(onClick = onRoad)
 

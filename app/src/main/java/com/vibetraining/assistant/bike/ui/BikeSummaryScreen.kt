@@ -43,6 +43,11 @@ import androidx.compose.ui.unit.dp
 import com.vibetraining.assistant.bike.BikeDevices
 import com.vibetraining.assistant.bike.data.BikeChicagoLog
 import com.vibetraining.assistant.bike.data.BikeStrava
+import com.vibetraining.assistant.bike.data.RideStore
+import com.vibetraining.assistant.road.RoadStore
+import com.vibetraining.assistant.ui.components.PainPicker
+import com.vibetraining.assistant.ui.theme.Lake
+import androidx.compose.material3.AlertDialog
 import com.vibetraining.assistant.bike.data.StravaUploadResult
 import com.vibetraining.assistant.bike.export.TcxWriter
 import com.vibetraining.assistant.bike.export.FitWriter
@@ -67,7 +72,12 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val s by engine.state.collectAsState()
-    val points = remember { engine.recorder.snapshot() }
+    // The made-up watts of a demo ride stay in the app: Strava and Garmin get the ride without them.
+    val points = remember {
+        engine.recorder.snapshot().let { l ->
+            if (engine.recordedWithTrainer) l else l.map { it.copy(powerWatts = 0, cadenceRpm = 0) }
+        }
+    }
     val startMillis = remember { engine.recorder.startTimeMillis }
     val name = remember { engine.workout.name }
     val tcx = remember { TcxWriter.write(name, points) }
@@ -93,50 +103,70 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
     val score = s.workout?.overallScore ?: 0
     val fileBase = remember { "vibe-bike-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(startMillis)) }
 
-    var effort by remember { mutableIntStateOf(if (hard) 4 else 2) }
+    // What was already done with this ride, when it is opened again to finish saving it.
+    val stored = remember { RideStore.rides.value.firstOrNull { it.startMillis == startMillis } }
+    var effort by remember { mutableIntStateOf(stored?.effort ?: if (hard) 4 else 2) }
+    var pain by remember { mutableStateOf(stored?.pain) }
     var saving by remember { mutableStateOf(false) }
-    var saved by remember { mutableStateOf(false) }
+    /** In the training log. */
+    var logged by remember { mutableStateOf(stored?.logged == true) }
+    /** Strava has it, or there are no Strava keys to send it with. */
+    var stravaDone by remember { mutableStateOf(stored?.onStrava == true) }
+    val saved = logged && stravaDone
+    var askLeave by remember { mutableStateOf(false) }
     var stravaMsg by remember { mutableStateOf<String?>(null) }
     var logMsg by remember { mutableStateOf<String?>(null) }
     var garminMsg by remember { mutableStateOf<String?>(null) }
     var garminFile by remember { mutableStateOf<File?>(null) }
-    var stravaId by remember { mutableStateOf<Long?>(null) }
+    var stravaId by remember { mutableStateOf(stored?.stravaId) }
 
     val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.garmin.tcx+xml")) { uri ->
         if (uri != null) runCatching {
             context.contentResolver.openOutputStream(uri)?.use { it.write(tcx.toByteArray()) }
         }
     }
-    BackHandler { onDone() }
+    fun leave() {
+        if (saved) RideStore.remove(startMillis)
+        onDone()
+    }
+    // A ride that isn't saved yet is never dropped by a tap on Back.
+    BackHandler { if (!saving) { if (logged) leave() else askLeave = true } }
 
     val note = buildString {
         append(name)
         if (score > 0) append(" · score $score%")
         append(" · avg ${s.avgPowerWatts} W")
         if (!engine.recordedWithTrainer) append(" · demo, no trainer")
+        else if (engine.lostSeconds >= 5) append(" · trainer gone for ${clock(engine.lostSeconds)}")
     }
 
     fun save() {
         saving = true
         scope.launch {
-            val res = BikeStrava.upload(
-                context, name, "$note\nRidden in Vibe Training", tcx.toByteArray(), fileBase,
-            ) { stravaMsg = it }
-            stravaMsg = when (res) {
-                is StravaUploadResult.Success -> { stravaId = res.activityId; "On Strava." }
-                StravaUploadResult.NotConfigured -> "Strava keys aren't set in Settings, so it wasn't uploaded."
-                is StravaUploadResult.Error -> "Strava: ${res.message}"
+            if (!stravaDone) {
+                val res = BikeStrava.upload(
+                    context, name, "$note\nRidden in Vibe Training", tcx.toByteArray(), fileBase,
+                ) { stravaMsg = it }
+                stravaMsg = when (res) {
+                    is StravaUploadResult.Success -> { stravaId = res.activityId; stravaDone = true; "On Strava." }
+                    StravaUploadResult.NotConfigured -> { stravaDone = true; "Strava keys aren't set in Settings, so it wasn't uploaded." }
+                    is StravaUploadResult.Error -> "Not on Strava: ${res.message}"
+                }
             }
             logMsg = BikeChicagoLog.add(
                 context,
                 BikeChicagoLog.Entry(
                     stravaId = stravaId, startMillis = startMillis, name = name,
                     km = s.distanceMeters / 1000.0, movingSec = s.elapsedSeconds.toInt(), avgHr = avgHr,
-                    hard = hard, effort = effort, note = note,
+                    hard = hard, effort = effort, note = note, pain = pain,
                 ),
             )
+            logged = true
+            RideStore.update(startMillis) {
+                it.copy(finished = true, logged = true, onStrava = stravaDone, stravaId = stravaId, effort = effort, pain = pain)
+            }
+            runCatching { RoadStore.refresh(context) }
             saving = false
-            saved = true
         }
     }
 
@@ -163,11 +193,18 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
             Text("How hard did it feel?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1 to "Easy", 2 to "Light", 3 to "OK", 4 to "Hard", 5 to "Max").forEach { (v, l) ->
-                    LakeChip(l, selected = effort == v, onClick = { if (!saved) effort = v })
+                    LakeChip(l, selected = effort == v, onClick = { if (!saved && !saving) effort = v })
                 }
             }
+            PainPicker(pain, onChange = { if (!saved && !saving) pain = it })
             PrimaryButton(
-                if (saving) "Saving…" else if (saved) "Saved" else "Save to Strava and the log",
+                when {
+                    saving -> "Saving…"
+                    saved -> "Saved"
+                    logged -> "Try Strava again"
+                    stravaDone -> "Save to the log"
+                    else -> "Save to Strava and the log"
+                },
                 onClick = { save() },
                 enabled = !saving && !saved,
                 modifier = Modifier.fillMaxWidth(),
@@ -190,11 +227,20 @@ fun BikeSummaryScreen(engine: IndoorRideEngine, onDone: () -> Unit) {
             garminMsg?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             SecondaryButton("Save the TCX file", onClick = { saveFile.launch("$fileBase.tcx") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
-            TextButton(onClick = onDone, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
-                Text(if (saved) "Done" else "Close without saving")
+            TextButton(onClick = { if (logged) leave() else askLeave = true }, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                Text(if (saved) "Done" else if (logged) "Done, try Strava later" else "Close")
             }
         }
     }
+    if (askLeave) AlertDialog(
+        onDismissRequest = { askLeave = false },
+        title = { Text("This ride isn't saved") },
+        text = { Text("Keep it and it waits on the Indoor bike page, or throw it away for good.") },
+        confirmButton = { TextButton(onClick = { askLeave = false; onDone() }) { Text("Keep it for later") } },
+        dismissButton = {
+            TextButton(onClick = { askLeave = false; RideStore.remove(startMillis); onDone() }) { Text("Throw away", color = Lake.Red) }
+        },
+    )
     garminFile?.let { f ->
         Dialog(onDismissRequest = { garminFile = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             GarminImportScreen(rideFile = f, onClose = { garminFile = null; garminMsg = "Check Garmin Connect for the ride." })
