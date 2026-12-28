@@ -7,6 +7,7 @@ import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.vibetraining.assistant.data.AppJson
 import com.vibetraining.assistant.data.DriveMirror
+import com.vibetraining.assistant.data.MirrorResult
 import kotlinx.serialization.Serializable
 import java.io.File
 
@@ -243,50 +244,73 @@ class GymRepository(private val context: Context) {
     // --- Drive copy ---
 
     /**
-     * Brings in what's newer in Drive, then writes this phone's data back to Drive.
+     * Brings in what's newer in Drive, then writes the merged data back to Drive. Each Drive
+     * file is written only after it was read: when one can't be read, or its copy can't be
+     * understood, it is left as it is and this throws, so the phone's copy never overwrites it.
      * Returns true when something on the phone changed.
      */
     suspend fun syncWithDrive(): Boolean {
         var changed = false
         var meta = readMeta()
+        val results = mutableListOf<MirrorResult>()
+        var unreadable = false
 
-        DriveMirror.pull(context, DRIVE_SETTINGS)?.let { raw ->
-            runCatching { AppJson.compact.decodeFromString(SettingsCopy.serializer(), raw) }.getOrNull()
-        }?.takeIf { it.updatedAt > meta.settingsAt }?.let { remote ->
-            settingsFile.writeText(GymJson.encodeSettings(remote.settings))
-            meta = meta.copy(settingsAt = remote.updatedAt); changed = true
+        results += DriveMirror.sync(context, DRIVE_SETTINGS) { raw ->
+            if (raw != null) {
+                val remote = runCatching { AppJson.compact.decodeFromString(SettingsCopy.serializer(), raw) }.getOrNull()
+                    ?: run { unreadable = true; return@sync null }
+                if (remote.updatedAt > meta.settingsAt) {
+                    settingsFile.writeText(GymJson.encodeSettings(remote.settings))
+                    meta = meta.copy(settingsAt = remote.updatedAt); changed = true
+                }
+            }
+            if (!settingsFile.exists()) null  // nothing of ours to add
+            else AppJson.pretty.encodeToString(SettingsCopy.serializer(), SettingsCopy(meta.settingsAt, loadSettings()))
         }
-        DriveMirror.pull(context, DRIVE_TEMPLATES)?.let { raw ->
-            runCatching { AppJson.compact.decodeFromString(TemplatesCopy.serializer(), raw) }.getOrNull()
-        }?.takeIf { it.updatedAt > meta.templatesAt && it.templates.isNotEmpty() }?.let { remote ->
-            templatesFile.writeText(GymJson.encodeTemplates(remote.templates))
-            meta = meta.copy(templatesAt = remote.updatedAt); changed = true
+        results += DriveMirror.sync(context, DRIVE_TEMPLATES) { raw ->
+            if (raw != null) {
+                val remote = runCatching { AppJson.compact.decodeFromString(TemplatesCopy.serializer(), raw) }.getOrNull()
+                    ?: run { unreadable = true; return@sync null }
+                if (remote.updatedAt > meta.templatesAt && remote.templates.isNotEmpty()) {
+                    templatesFile.writeText(GymJson.encodeTemplates(remote.templates))
+                    meta = meta.copy(templatesAt = remote.updatedAt); changed = true
+                }
+            }
+            if (!templatesFile.exists()) null
+            else AppJson.pretty.encodeToString(TemplatesCopy.serializer(), TemplatesCopy(meta.templatesAt, loadTemplates()))
         }
-        DriveMirror.pull(context, DRIVE_TRAININGS)?.let { raw ->
-            runCatching { AppJson.compact.decodeFromString(TrainingsCopy.serializer(), raw) }.getOrNull()
-        }?.let { remote ->
-            val deleted = (meta.deleted + remote.deleted).toSet()
-            meta = meta.copy(deleted = deleted.toList())
-            val known = loadAllCompletedSessions().map { it.id }.toSet()
-            remote.sessions.filter { it.id !in known && it.id !in deleted }.forEach { writeSessionFile(it); changed = true }
-            loadAllCompletedSessions().filter { it.id in deleted }.forEach { deleteCompletedSession(it); changed = true }
+        results += DriveMirror.sync(context, DRIVE_TRAININGS) { raw ->
+            if (raw != null) {
+                val remote = runCatching { AppJson.compact.decodeFromString(TrainingsCopy.serializer(), raw) }.getOrNull()
+                    ?: run { unreadable = true; return@sync null }
+                val deleted = (meta.deleted + remote.deleted).toSet()
+                meta = meta.copy(deleted = deleted.toList())
+                val known = loadAllCompletedSessions().map { it.id }.toSet()
+                remote.sessions.filter { it.id !in known && it.id !in deleted }.forEach { writeSessionFile(it); changed = true }
+                loadAllCompletedSessions().filter { it.id in deleted }.forEach { deleteCompletedSession(it); changed = true }
+            }
+            AppJson.pretty.encodeToString(
+                TrainingsCopy.serializer(),
+                TrainingsCopy(loadAllCompletedSessions().map { it.copy(savedFileName = null) }, meta.deleted)
+            )
         }
         writeMeta(meta)
-        push(meta)
+        if (unreadable) error("a gym file in Google Drive couldn't be read, so it was left as it is")
+        results.firstOrNull { it in PROBLEMS }?.let { error(syncProblem(it)) }
         return changed
     }
 
-    /** Writes the phone's gym data to Drive. */
-    suspend fun push() = push(readMeta())
+    /** Writes the phone's gym data to Drive, merged with what Drive holds right then. */
+    suspend fun push() {
+        syncWithDrive()
+    }
 
-    private suspend fun push(meta: Meta) {
-        if (settingsFile.exists()) DriveMirror.push(context, DRIVE_SETTINGS,
-            AppJson.pretty.encodeToString(SettingsCopy.serializer(), SettingsCopy(meta.settingsAt, loadSettings())))
-        if (templatesFile.exists()) DriveMirror.push(context, DRIVE_TEMPLATES,
-            AppJson.pretty.encodeToString(TemplatesCopy.serializer(), TemplatesCopy(meta.templatesAt, loadTemplates())))
-        DriveMirror.push(context, DRIVE_TRAININGS, AppJson.pretty.encodeToString(
-            TrainingsCopy.serializer(),
-            TrainingsCopy(loadAllCompletedSessions().map { it.copy(savedFileName = null) }, meta.deleted)
-        ))
+    private val PROBLEMS = setOf(MirrorResult.READ_FAILED, MirrorResult.WRITE_FAILED, MirrorResult.KEPT_CHANGING)
+
+    private fun syncProblem(r: MirrorResult): String = when (r) {
+        MirrorResult.READ_FAILED -> "Google Drive couldn't be read, so nothing was written there"
+        MirrorResult.WRITE_FAILED -> "Google Drive didn't take the copy"
+        MirrorResult.KEPT_CHANGING -> "the gym files in Google Drive kept changing; try again"
+        else -> "unknown error"
     }
 }
