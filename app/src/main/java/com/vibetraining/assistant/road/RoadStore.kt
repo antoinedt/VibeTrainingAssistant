@@ -119,8 +119,20 @@ object RoadStore {
         file?.let { f -> runCatching { f.writeText(text) } }
     }
 
+    /**
+     * Writes the phone's record to Drive, merged with what Drive holds right then, so a phone
+     * that couldn't read Drive earlier never writes over grades or unlocks it hasn't seen.
+     * Nothing is written when Drive can't be read or its copy can't be understood.
+     */
     private suspend fun push(context: Context) {
-        DriveMirror.push(context, FILE, encode(saved))
+        DriveMirror.sync(context, FILE) { remoteText ->
+            if (remoteText != null) {
+                val remote = runCatching { parse(remoteText) }.getOrNull() ?: return@sync null
+                synchronized(this@RoadStore) { saved = merge(saved, remote) }
+            }
+            encode(saved)
+        }
+        write()
     }
 
     internal fun merge(a: RoadSave, b: RoadSave): RoadSave {

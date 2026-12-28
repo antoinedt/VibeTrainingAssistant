@@ -57,22 +57,32 @@ object WeightStore {
         mirrorScope.launch { runCatching { syncWithDrive(ctx) } }
     }
 
-    /** Merges the Drive copy in day by day (newest change wins), then saves both copies. */
-    suspend fun syncWithDrive(context: Context) {
+    /**
+     * Merges the Drive copy in day by day (newest change wins), then saves both copies. When
+     * Drive can't be read, or its copy can't be understood, only the phone copy is saved.
+     */
+    suspend fun syncWithDrive(context: Context): MirrorResult {
         init(context)
-        val remote = DriveMirror.pull(context, FILE)?.let { runCatching { parse(it) }.getOrNull() }
-        if (remote != null) {
-            val merged = entries.toMutableMap()
-            remote.forEach { (k, r) ->
-                val mine = merged[k]
-                if (mine == null || r.savedAt > mine.savedAt) merged[k] = r
+        val result = DriveMirror.sync(context, FILE) { remoteText ->
+            if (remoteText != null) {
+                val remote = runCatching { parse(remoteText) }.getOrNull() ?: return@sync null
+                entries = mergeEntries(entries, remote)
+                publish()
             }
-            entries = merged
-            publish()
+            encode()
         }
         val text = encode()
         file?.let { f -> runCatching { f.writeText(text) } }
-        DriveMirror.push(context, FILE, text)
+        return result
+    }
+
+    private fun mergeEntries(mine: Map<String, Entry>, remote: Map<String, Entry>): Map<String, Entry> {
+        val merged = mine.toMutableMap()
+        remote.forEach { (k, r) ->
+            val m = merged[k]
+            if (m == null || r.savedAt > m.savedAt) merged[k] = r
+        }
+        return merged
     }
 
     private fun publish() {
