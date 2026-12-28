@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccountCredential
 import com.google.api.client.http.ByteArrayContent
+import com.google.api.client.http.HttpRequestInitializer
 import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
 import com.google.api.services.drive.Drive
@@ -12,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+private const val HTTP_TIMEOUT_MS = 20_000
 private const val DRIVE_FOLDER_ID = "16tc_gd-7k8kuBN-QjLuqfIUQ4SrGkGPs"
 private const val COMPARE_HTML_NAME = "training_comparison.html"
 // Base names of versioned files. The app always uses the highest-numbered one:
@@ -101,7 +103,10 @@ data class CompareResult(val html: String, val regenerated: Boolean)
 /** Lightweight week descriptor for the "End week" picker. */
 data class WeekSummary(val n: Int, val dates: String, val status: String)
 
-class DriveService(private val context: Context) {
+/** A file's text with the Drive version number it had when it was read. */
+data class DriveCopy(val text: String, val version: Long)
+
+class DriveService(private val context: Context) : MirrorRemote {
 
     private fun buildDrive(): Drive? {
         val account = GoogleSignIn.getLastSignedInAccount(context) ?: return null
@@ -110,18 +115,38 @@ class DriveService(private val context: Context) {
         val credential = GoogleAccountCredential.usingOAuth2(
             context, listOf(DriveScopes.DRIVE)
         ).also { it.selectedAccount = account.account }
-        return Drive.Builder(NetHttpTransport(), GsonFactory.getDefaultInstance(), credential)
+        // Each request gives up on its own after 20 s. The callers' own time limits stop
+        // waiting but can't stop a request already sent, so without this a write could
+        // still land long after the app said it didn't.
+        val init = HttpRequestInitializer { request ->
+            credential.initialize(request)
+            request.connectTimeout = HTTP_TIMEOUT_MS
+            request.readTimeout = HTTP_TIMEOUT_MS
+        }
+        return Drive.Builder(NetHttpTransport(), GsonFactory.getDefaultInstance(), init)
             .setApplicationName("VibeTrainingAssistant")
             .build()
     }
 
+    /**
+     * The newest file with this name in the folder. When there are several (another tool can
+     * make a second copy), the most recently changed one is used, every time, and the name is
+     * listed in [DriveDuplicates] so Settings can say so.
+     */
     private fun findFileId(drive: Drive, fileName: String): String? {
-        val result = drive.files().list()
-            .setQ("'$DRIVE_FOLDER_ID' in parents and name = '$fileName' and trashed = false")
-            .setFields("files(id, name)")
+        val files = drive.files().list()
+            .setQ("'$DRIVE_FOLDER_ID' in parents and name = '${fileName.replace("'", "\\'")}' and trashed = false")
+            .setOrderBy("modifiedTime desc")
+            .setFields("files(id, name, modifiedTime)")
             .execute()
-        return result.files.firstOrNull()?.id
+            .files.orEmpty()
+        DriveDuplicates.report(fileName, files.size)
+        return files.firstOrNull()?.id
     }
+
+    private fun versionOf(drive: Drive, id: String): Long =
+        drive.files().get(id).setFields("version").execute().version
+            ?: error("Drive didn't give a version for this file")
 
     /** Creates the file if absent, otherwise overwrites its contents in place. */
     private fun uploadBytes(drive: Drive, fileName: String, bytes: ByteArray, mimeType: String) {
@@ -174,12 +199,13 @@ class DriveService(private val context: Context) {
         return out
     }
 
-    /** Highest-versioned `<base>.<ext>` / `<base>_<n>.<ext>` in the listing. */
+    /** Highest-versioned `<base>.<ext>` / `<base>_<n>.<ext>` in the listing; between two
+     *  files with the same name, the one changed last. */
     private fun latestVersion(files: List<DriveFile>, base: String, ext: String): DriveFile? {
         val regex = Regex("^" + Regex.escape(base) + "(?:_(\\d+))?\\." + Regex.escape(ext) + "$")
         return files
             .mapNotNull { f -> regex.matchEntire(f.name)?.let { f to (it.groupValues[1].toIntOrNull() ?: 0) } }
-            .maxByOrNull { it.second }
+            .maxWithOrNull(compareBy({ it.second }, { it.first.modifiedTime.orEmpty() }))
             ?.first
     }
 
@@ -458,23 +484,45 @@ class DriveService(private val context: Context) {
             }
         }
 
-    fun isSignedIn(): Boolean = GoogleSignIn.getLastSignedInAccount(context) != null
+    override fun isSignedIn(): Boolean = GoogleSignIn.getLastSignedInAccount(context) != null
 
-    /** Reads a file by name from the training folder; null when it doesn't exist. */
-    suspend fun readFile(fileName: String): Result<String?> = withContext(Dispatchers.IO) {
+    /**
+     * Reads a file by name with its Drive version. Success with null means the folder has no
+     * such file; a failure means it couldn't be read (offline, timeout, Drive error), which
+     * callers must not treat as "no file".
+     */
+    override suspend fun read(name: String): Result<DriveCopy?> = withContext(Dispatchers.IO) {
         runCatching {
             val drive = buildDrive() ?: error("Not signed in to Google")
-            findFileId(drive, fileName)?.let { downloadById(drive, it) }
+            val id = findFileId(drive, name) ?: return@runCatching null
+            // Version first: a change made while the text downloads moves the version, so
+            // the write that follows sees it and starts over.
+            val version = versionOf(drive, id)
+            DriveCopy(downloadById(drive, id), version)
         }
     }
 
-    /** Creates or overwrites (in place) a file by name in the training folder. */
-    suspend fun writeFile(fileName: String, content: String, mimeType: String = "application/json"): Result<Unit> =
+    /**
+     * Writes [text] to [name] only when the Drive file is still the one read at
+     * [expectedVersion] (null: there was no file then). True when written, false when the
+     * file changed or appeared in between, so the caller reads and merges again.
+     */
+    override suspend fun writeIfUnchanged(name: String, text: String, expectedVersion: Long?): Result<Boolean> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val drive = buildDrive() ?: error("Not signed in to Google")
-                uploadText(drive, fileName, content, mimeType)
-                Unit
+                val id = findFileId(drive, name)
+                when {
+                    id == null && expectedVersion != null -> false  // it was removed: read again
+                    id == null -> { uploadText(drive, name, text, "application/json"); true }
+                    expectedVersion == null -> false  // it was made in the meantime
+                    versionOf(drive, id) != expectedVersion -> false
+                    else -> {
+                        val media = ByteArrayContent("application/json", text.toByteArray(Charsets.UTF_8))
+                        drive.files().update(id, com.google.api.services.drive.model.File(), media).execute()
+                        true
+                    }
+                }
             }
         }
 

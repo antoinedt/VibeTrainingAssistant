@@ -47,25 +47,42 @@ object ChicagoLogStore {
     /**
      * Applies [change] and saves the phone copy, then the Drive copy.
      * Returns null when Drive took it, or a short message for the user when it didn't.
+     *
+     * Drive is only written after its copy was read and merged in. When Drive can't be read, or
+     * its copy can't be understood, the change is kept on the phone and Drive is left as it is,
+     * so a week note or check-in that Claude wrote there is never lost. When the Drive copy
+     * changes while we merge, it is read and merged again before writing.
      */
     suspend fun update(context: Context, change: (ChicagoLog) -> ChicagoLog): String? = mutex.withLock {
         init(context)
-        val remote = readDrive(context)
-        val base = if (remote != null) merge(_log.value, ChicagoLog.parse(remote)) else _log.value
         val start = ChicagoPlan.START.minusDays(7)
         val strava = ActivityStore.activities.value.values.filter { !it.date.isBefore(start) }
-        val next = change(base.withActivities(strava))
-        val json = writePhone(next)
-        val drive = DriveService(context.applicationContext)
-        if (!drive.isSignedIn()) return@withLock "Saved on this phone. Sign in to Google to copy it to Drive."
-        val res = withTimeoutOrNull(30_000) { drive.writeFile(CHICAGO_LOG_FILE, json) }
-        if (res?.isSuccess == true) null else "Saved on this phone; Drive didn't take it yet."
+        var applied = false
+        var unreadable = false
+        val result = withTimeoutOrNull(120_000) {
+            DriveMirror.sync(context, CHICAGO_LOG_FILE) { remoteText ->
+                val remote = remoteText?.let { ChicagoLog.parseOrNull(it) }
+                unreadable = remoteText != null && remote == null
+                val base = if (remote != null) merge(_log.value, remote) else _log.value
+                val json = writePhone(change(base.withActivities(strava)))
+                applied = true
+                if (unreadable) null else json
+            }
+        }
+        // Drive couldn't be read in time (or at all): keep the change on the phone.
+        if (!applied) writePhone(change(_log.value.withActivities(strava)))
+        when {
+            result == MirrorResult.SAVED -> null
+            result == MirrorResult.NOT_SIGNED_IN -> "Saved on this phone. Sign in to Google to copy it to Drive."
+            unreadable -> "Saved on this phone. The Drive copy couldn't be read, so it was left as it is."
+            else -> "Saved on this phone; Drive didn't take it yet."
+        }
     }
 
     private suspend fun readDrive(context: Context): String? {
         val drive = DriveService(context.applicationContext)
         if (!drive.isSignedIn()) return null
-        return withTimeoutOrNull(30_000) { drive.readFile(CHICAGO_LOG_FILE) }?.getOrNull()
+        return withTimeoutOrNull(60_000) { drive.read(CHICAGO_LOG_FILE) }?.getOrNull()?.text
     }
 
     private suspend fun writePhone(log: ChicagoLog): String = withContext(Dispatchers.IO) {

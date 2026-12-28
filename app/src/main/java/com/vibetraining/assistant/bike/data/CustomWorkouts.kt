@@ -51,18 +51,23 @@ object CustomWorkouts {
         }
     }
 
-    /** Merges the Drive copy in (new workouts from there are added), then saves both copies. */
+    /**
+     * Merges the Drive copy in (new workouts from there are added), then saves both copies. When
+     * Drive can't be read, or its copy can't be understood, only the phone copy is saved.
+     */
     suspend fun syncWithDrive(context: Context) {
         init(context)
-        val remote = DriveMirror.pull(context, FILE)?.let { runCatching { parse(it) }.getOrNull() }
-        if (remote != null) {
-            deleted = deleted + remote.second
-            val mine = _all.value.associateBy { it.id }
-            _all.value = (remote.first.filter { it.id !in mine } + _all.value).filter { it.id !in deleted }
+        DriveMirror.sync(context, FILE) { remoteText ->
+            if (remoteText != null) {
+                val remote = runCatching { parse(remoteText) }.getOrNull() ?: return@sync null
+                deleted = deleted + remote.second
+                val mine = _all.value.associateBy { it.id }
+                _all.value = (remote.first.filter { it.id !in mine } + _all.value).filter { it.id !in deleted }
+            }
+            encode(_all.value)
         }
         val text = encode(_all.value)
         file?.let { f -> runCatching { f.writeText(text) } }
-        DriveMirror.push(context, FILE, text)
     }
 
     fun isCustom(w: Workout) = w.id.startsWith(ID_PREFIX)
@@ -97,7 +102,8 @@ object CustomWorkouts {
     private fun write(list: List<Workout>) {
         val text = encode(list)
         file?.let { f -> runCatching { f.writeText(text) } }
-        appContext?.let { ctx -> mirrorScope.launch { runCatching { DriveMirror.push(ctx, FILE, text) } } }
+        // Merged with the Drive copy first, so this phone never writes over workouts it hasn't seen.
+        appContext?.let { ctx -> mirrorScope.launch { runCatching { syncWithDrive(ctx) } } }
     }
 
     /** Reads the file; the first versions were a bare list of workouts. */

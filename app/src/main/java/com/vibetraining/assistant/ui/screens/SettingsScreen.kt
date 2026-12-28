@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.vibetraining.assistant.data.DriveDuplicates
 import com.vibetraining.assistant.data.PreferencesManager
 import com.vibetraining.assistant.update.AppUpdater
 import com.vibetraining.assistant.update.UpdateState
@@ -49,6 +50,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     val updateState by AppUpdater.state.collectAsState()
+    val driveDuplicates by DriveDuplicates.names.collectAsState()
     val updateAvailable by AppUpdater.available.collectAsState()
 
     val prefs by prefsManager.preferences.collectAsState(
@@ -143,6 +145,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (driveDuplicates.isNotEmpty()) {
+                Text(
+                    text = "These files have more than one copy in the folder: " +
+                        driveDuplicates.sorted().joinToString(", ") +
+                        ". Vibe uses the one changed last. Remove the older copy in Google Drive to be sure.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 

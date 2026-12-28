@@ -452,16 +452,19 @@ data class ChicagoLog(
     companion object {
         fun parse(text: String?): ChicagoLog {
             if (text.isNullOrBlank()) return ChicagoLog()
-            return runCatching {
-                val f = AppJson.compact.decodeFromString(ChicagoLogFile.serializer(), text)
-                ChicagoLog(
-                    activities = f.activities.mapNotNull { runCatching { CActivity.fromFile(it) }.getOrNull() }
-                        .associateBy { it.id },
-                    checkins = f.checkins.associateBy { it.id },
-                    notes = f.weeknotes.filter { it.n > 0 }.associate { it.n to it.text },
-                )
-            }.getOrDefault(ChicagoLog())
+            return parseOrNull(text) ?: ChicagoLog()
         }
+
+        /** The log in [text], or null when it can't be read (so it isn't mistaken for an empty log). */
+        fun parseOrNull(text: String): ChicagoLog? = runCatching {
+            val f = AppJson.compact.decodeFromString(ChicagoLogFile.serializer(), text)
+            ChicagoLog(
+                activities = f.activities.mapNotNull { runCatching { CActivity.fromFile(it) }.getOrNull() }
+                    .associateBy { it.id },
+                checkins = f.checkins.associateBy { it.id },
+                notes = f.weeknotes.filter { it.n > 0 }.associate { it.n to it.text },
+            )
+        }.getOrNull()
     }
 }
 
