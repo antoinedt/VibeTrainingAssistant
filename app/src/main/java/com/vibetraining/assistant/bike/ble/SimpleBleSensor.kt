@@ -47,6 +47,10 @@ abstract class SimpleBleSensor(
     override val connectedDeviceName: StateFlow<String?> = _connectedDeviceName.asStateFlow()
 
     private var gatt: BluetoothGatt? = null
+    @Volatile final override var connectedAddress: String? = null
+        private set
+    @Volatile private var waiting = false
+    override val bluetoothOn: Boolean get() = adapter?.isEnabled == true
     private val opQueue = ArrayDeque<() -> Unit>()
     private var opInFlight = false
     /** The sensor finished connecting and nobody disconnected it since. */
@@ -121,16 +125,38 @@ abstract class SimpleBleSensor(
     override fun connect(address: String) {
         stopScan()
         val device = adapter?.getRemoteDevice(address) ?: return
+        // A remembered device keeps the name it was paired under.
+        val known = _connectedDeviceName.value.takeIf { waiting }
         endLink()
+        waiting = false
+        connectedAddress = address
         _connectionState.value = TrainerConnectionState.Connecting
-        _connectedDeviceName.value = _discovered.value.firstOrNull { it.address == address }?.name ?: device.name
+        _connectedDeviceName.value = known
+            ?: _discovered.value.firstOrNull { it.address == address }?.name ?: device.name
         gatt = device.connectGatt(appContext, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
     }
 
     override fun disconnect() {
         endLink()
+        waiting = false
+        connectedAddress = null
         _connectionState.value = TrainerConnectionState.Disconnected
         _connectedDeviceName.value = null
+    }
+
+    override fun seen(result: ScanResult) { scanName(result) }
+
+    override fun waitFor(name: String) {
+        if (established) return
+        waiting = true
+        _connectedDeviceName.value = name
+        _connectionState.value = TrainerConnectionState.Connecting
+    }
+
+    override fun stopWaiting() {
+        if (!waiting) return
+        waiting = false
+        if (_connectionState.value == TrainerConnectionState.Connecting) _connectionState.value = TrainerConnectionState.Idle
     }
 
     private fun endLink() {
@@ -150,6 +176,7 @@ abstract class SimpleBleSensor(
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (gatt != null && gatt !== g) return // a link that was replaced since
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> g.discoverServices()
                 BluetoothProfile.STATE_DISCONNECTED -> {
@@ -160,6 +187,9 @@ abstract class SimpleBleSensor(
                         _connectionState.value = TrainerConnectionState.Connecting
                         g.connect()
                     } else {
+                        established = false
+                        g.close()
+                        if (gatt === g) gatt = null
                         _connectionState.value = TrainerConnectionState.Disconnected
                     }
                 }

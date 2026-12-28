@@ -26,6 +26,7 @@ import com.vibetraining.assistant.data.ChicagoOverrides
 import com.vibetraining.assistant.data.ChicagoPlanData
 import com.vibetraining.assistant.data.PlanSlot
 import com.vibetraining.assistant.data.PlannedItem
+import com.vibetraining.assistant.ui.components.PainPicker
 import com.vibetraining.assistant.ui.components.PrimaryButton
 import com.vibetraining.assistant.ui.theme.Lake
 import com.vibetraining.assistant.ui.theme.SectionLabel
@@ -53,7 +54,7 @@ fun MatchActivityDialog(
     overrides: ChicagoOverrides,
     checkins: Map<Long, CheckIn>,
     activityLine: (CActivity) -> String,
-    onSave: (CActivity, PlanSlot?, String) -> Unit,
+    onSave: (CActivity, PlanSlot?, String, Map<String, Int>?) -> Unit,
     onSkip: (CActivity) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -71,6 +72,7 @@ fun MatchActivityDialog(
         )
     }
     var comment by remember(a.id) { mutableStateOf(existing?.comment.orEmpty()) }
+    var pain by remember(a.id) { mutableStateOf(existing?.painByArea) }
     val all = options.first + options.second
 
     Dialog(
@@ -123,6 +125,7 @@ fun MatchActivityDialog(
                     ) { sel = EXTRA }
 
                     Spacer(Modifier.height(4.dp))
+                    PainPicker(pain, onChange = { pain = it })
                     OutlinedTextField(
                         value = comment,
                         onValueChange = { comment = it.take(1000) },
@@ -144,7 +147,7 @@ fun MatchActivityDialog(
                     PrimaryButton(
                         "Save",
                         enabled = sel != null,
-                        onClick = { onSave(a, all.firstOrNull { it.key == sel }, comment) },
+                        onClick = { onSave(a, all.firstOrNull { it.key == sel }, comment, pain) },
                     )
                 }
             }

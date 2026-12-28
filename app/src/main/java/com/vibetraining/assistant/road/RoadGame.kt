@@ -740,7 +740,7 @@ object RoadGame {
                         streak.putAll(st)
                         weekPoints(rules, target, weekActs, done.gymDays, g, st, h, checkins)
                     } else weekPoints(rules, target, weekActs.filter { !it.date.isAfter(today) }, done.gymDays, h = h, checkins = checkins)
-                    val pain = weekActs.any { a -> checkins[a.id]?.comment?.let(ActivityMatch::mentionsPain) == true }
+                    val pain = weekActs.any { a -> checkins[a.id]?.let(ActivityMatch::hurt) == true }
                     val v = WeekVerdict(n, monday, target, done, g, s, sargeLine(n, g, target, done, prevKm, h, rules, pain), settledNow, pts, h)
                     if (v.settled) savedV[n] = SavedVerdict(n, monday.toString(), g, s, v.line, round1(done.km), round1(target.km),
                         done.runs, target.runs, done.gymDays, round1(done.longest), now,

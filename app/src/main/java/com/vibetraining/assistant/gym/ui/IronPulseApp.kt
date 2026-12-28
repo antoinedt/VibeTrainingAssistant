@@ -60,6 +60,7 @@ import com.vibetraining.assistant.gym.data.GymFormatters
 import com.vibetraining.assistant.gym.data.SessionTemplate
 import com.vibetraining.assistant.gym.ui.screens.ActiveWorkoutScreen
 import com.vibetraining.assistant.gym.ui.screens.ExercisesScreen
+import com.vibetraining.assistant.gym.ui.screens.ProgressScreen
 import com.vibetraining.assistant.gym.ui.screens.SessionEditorScreen
 import com.vibetraining.assistant.gym.ui.screens.SessionsScreen
 import com.vibetraining.assistant.gym.ui.theme.AmberContainer
@@ -78,7 +79,8 @@ import com.vibetraining.assistant.gym.ui.theme.TextSecondary
 
 private enum class MainTab(val label: String) {
     SESSIONS("Sessions"),
-    EXERCISES("Exercises")
+    EXERCISES("Exercises"),
+    PROGRESS("Progress")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -157,6 +159,11 @@ fun IronPulseApp(
                     onFinishEarlyAndSave = { viewModel.finishWorkoutAndSave() },
                     onDiscardWorkout = { viewModel.discardOrCloseActiveWorkout() },
                     onUpdateNotes = { viewModel.updateFinishedSessionNotes(it) },
+                    onUpdatePain = { viewModel.updateFinishedSessionPain(it) },
+                    suggestion = remember(workoutState.currentExerciseIndex, completedSessions) { viewModel.suggestionForCurrentExercise() },
+                    lastTime = remember(workoutState.currentExerciseIndex, completedSessions) {
+                        workoutState.currentConfig?.let { viewModel.progressOf(it.exerciseId)?.last }
+                    },
                     onExportJsonAs = triggerExportSession,
                     onCloseToCalendar = {
                         viewModel.discardOrCloseActiveWorkout()
@@ -246,6 +253,11 @@ fun IronPulseApp(
                                     onDuplicateSession = { viewModel.duplicateTemplate(it) },
                                     onDeleteSession = { viewModel.deleteTemplate(it) },
                                     lastWeightProvider = { exId -> viewModel.lastLoggedWeightForExercise(exId) }
+                                )
+
+                                MainTab.PROGRESS -> ProgressScreen(
+                                    sessions = completedSessions,
+                                    suggest = { viewModel.suggestionFor(it) }
                                 )
 
                                 MainTab.EXERCISES -> ExercisesScreen(

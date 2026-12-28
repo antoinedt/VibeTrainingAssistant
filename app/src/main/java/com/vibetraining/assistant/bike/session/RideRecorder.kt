@@ -23,9 +23,15 @@ class RideRecorder {
     var startTimeMillis: Long = 0L
         private set
 
-    fun start(startMillis: Long) {
+    fun start(startMillis: Long, recorded: List<TrackPoint> = emptyList()) {
         points.clear()
+        points.addAll(recorded)
         startTimeMillis = startMillis
+    }
+
+    /** Takes the power and cadence out of what was recorded so far (they were made up). */
+    fun clearPower() {
+        points.replaceAll { it.copy(powerWatts = 0, cadenceRpm = 0) }
     }
 
     fun add(point: TrackPoint) {

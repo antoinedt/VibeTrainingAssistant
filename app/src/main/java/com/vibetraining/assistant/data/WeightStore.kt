@@ -87,6 +87,10 @@ object WeightStore {
     private fun encode(): String =
         AppJson.pretty.encodeToString(StoreFile.serializer(), StoreFile(entries = entries.values.sortedBy { it.date }))
 
+    /** The newest weight up to [today], used everywhere a body weight is needed. */
+    fun latest(weights: Map<LocalDate, Double> = _weights.value, today: LocalDate = LocalDate.now()): Double? =
+        weights.filterKeys { !it.isAfter(today) }.maxByOrNull { it.key }?.value
+
     /** "78.4" from "78,4" or "78.4"; null when it isn't a plausible body weight. */
     fun parseKg(input: String): Double? =
         input.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..300.0 }?.let { Math.round(it * 10) / 10.0 }

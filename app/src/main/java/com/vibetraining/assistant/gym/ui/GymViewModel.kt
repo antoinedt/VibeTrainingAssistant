@@ -1,5 +1,15 @@
 package com.vibetraining.assistant.gym.ui
 
+import com.vibetraining.assistant.data.CheckIn
+import com.vibetraining.assistant.data.ChicagoLogStore
+import com.vibetraining.assistant.data.GymLink
+import com.vibetraining.assistant.data.Kind
+import com.vibetraining.assistant.data.painHistory
+import com.vibetraining.assistant.gym.data.ExerciseProgress
+import com.vibetraining.assistant.gym.data.MuscleGroup
+import com.vibetraining.assistant.gym.data.StrengthProgress
+import com.vibetraining.assistant.gym.data.Suggestion
+import kotlinx.coroutines.NonCancellable
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -65,7 +75,8 @@ data class ActiveWorkoutState(
     val completedSetsByExercise: Map<Int, List<CompletedSetLog>> = emptyMap(),
     // Summary & save state
     val finishedSession: CompletedSession? = null,
-    val saveResult: SessionSaveResult? = null
+    val saveResult: SessionSaveResult? = null,
+    val pain: Map<String, Int>? = null
 ) {
     val currentConfig: SessionExerciseConfig?
         get() = template.exercises.getOrNull(currentExerciseIndex)
@@ -118,6 +129,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private var timerJob: Job? = null
 
     init {
+        ChicagoLogStore.init(application)
         refreshAll()
         syncWithDrive(quiet = true)
     }
@@ -324,6 +336,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         val res = repository.deleteCompletedSession(session)
         _completedSessions.value = repository.loadAllCompletedSessions()
         mirror()
+        val id = GymLink.activityId(session.id)
+        if (id in ChicagoLogStore.log.value.activities || id in ChicagoLogStore.checkins) viewModelScope.launch {
+            ChicagoLogStore.update(getApplication()) { it.copy(activities = it.activities - id, checkins = it.checkins - id) }
+        }
         if (res.isSuccess && res.getOrDefault(false)) {
             postMessage("Deleted \"${session.sessionName}\"")
         } else if (res.isFailure) {
@@ -343,6 +359,38 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         return null
+    }
+
+    // --- Progress ---
+
+    fun progressOf(exerciseId: String): ExerciseProgress? = StrengthProgress.of(_completedSessions.value, exerciseId)
+
+    /** Next weight for an exercise, against the sets and reps the newest session with it asks for. */
+    fun suggestionFor(p: ExerciseProgress, config: SessionExerciseConfig? = null): Suggestion? {
+        val ex = ExerciseCatalog.findById(p.exerciseId)
+        // Without a session to go by, last time's own sets and reps are the goal.
+        val lastReps = p.last.sets.mapNotNull { it.reps }.maxOrNull()
+        val lastTemplate = _completedSessions.value
+            .firstOrNull { s -> s.exercises.any { it.exerciseId == p.exerciseId } }?.sessionTemplateId
+        val cfg = config ?: _templates.value.firstOrNull { it.id == lastTemplate }?.exercises?.firstOrNull { it.exerciseId == p.exerciseId }
+        val pain = painHistory(ChicagoLogStore.checkins, ChicagoLogStore.log.value.activities, LocalDate.now()).lastOrNull()
+            ?.scores?.values?.maxOrNull()
+        return StrengthProgress.suggest(
+            p, targetSets = cfg?.sets ?: p.last.sets.size, targetReps = cfg?.reps ?: lastReps ?: ex?.defaultReps ?: 10,
+            legs = ex?.muscleGroup == MuscleGroup.LEGS || ex?.muscleGroup == MuscleGroup.FULL_BODY, pain = pain,
+        )
+    }
+
+    fun suggestionForCurrentExercise(): Suggestion? {
+        val state = _activeWorkout.value ?: return null
+        val cfg = state.currentConfig?.takeIf { !it.isTimed } ?: return null
+        val s = progressOf(cfg.exerciseId)?.let { suggestionFor(it, cfg) } ?: return null
+        // The workout may be set up in the other unit than last time's.
+        val unit = state.template.weightUnit
+        if (s.unit == unit) return s
+        val kg = StrengthProgress.toKg(s.weight, s.unit.label)
+        val w = kg / StrengthProgress.toKg(1.0, unit.label)
+        return s.copy(weight = Math.round(w / unit.step) * unit.step, unit = unit)
     }
 
     // --- Active Workout Runner ---
@@ -698,6 +746,27 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             finishedSession = saveResult.session,
             saveResult = saveResult
         )
+    }
+
+    private var painSave: Job? = null
+
+    /** Calf, hip and knee scores for the workout just done, kept in the training log with the other sessions'. */
+    fun updateFinishedSessionPain(scores: Map<String, Int>) {
+        val state = _activeWorkout.value ?: return
+        val session = state.finishedSession ?: return
+        _activeWorkout.value = state.copy(pain = scores)
+        val activity = GymLink.toActivity(session) ?: return
+        painSave?.cancel()
+        painSave = viewModelScope.launch {
+            delay(800) // one save for a slide over the scale
+            withContext(NonCancellable) {
+                val now = java.time.Instant.now().toString()
+                ChicagoLogStore.update(getApplication()) { log ->
+                    val c = log.checkins[activity.id] ?: CheckIn(id = activity.id, date = session.date, type = Kind.STRENGTH)
+                    log.withActivities(listOf(activity)).withCheckIn(c.copy(savedAt = now).withPain(scores))
+                }
+            }
+        }
     }
 
     fun discardOrCloseActiveWorkout() {

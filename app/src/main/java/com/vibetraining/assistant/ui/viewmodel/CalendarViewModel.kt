@@ -8,7 +8,11 @@ import com.vibetraining.assistant.data.ActivityStore
 import com.vibetraining.assistant.data.CActivity
 import com.vibetraining.assistant.data.CheckIn
 import com.vibetraining.assistant.data.ChicagoLogStore
+import com.vibetraining.assistant.data.GymLink
 import com.vibetraining.assistant.data.PlanSlot
+import com.vibetraining.assistant.gym.data.GymRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.vibetraining.assistant.road.RoadStore
 import com.vibetraining.assistant.data.ChicagoPlan
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
@@ -51,14 +55,18 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
     private val _matching = MutableStateFlow<List<CActivity>>(emptyList())
     val matching: StateFlow<List<CActivity>> = _matching.asStateFlow()
 
-    /** Activities since the plan started that still wait for a match. */
-    fun pending(): List<CActivity> = ActivityMatch.pending(
-        ActivityStore.activities.value.values, ChicagoLogStore.checkins, ChicagoPlan.state.value,
-    )
+    /** Activities and gym sessions since the plan started that still wait for a match. */
+    private suspend fun pending(): List<CActivity> = withContext(Dispatchers.IO) {
+        val gym = GymRepository(getApplication()).loadAllCompletedSessions()
+        val log = ChicagoLogStore.log.value
+        ActivityMatch.pending(
+            GymLink.all(ActivityStore.activities.value.values, log, gym), log.checkins, ChicagoPlan.state.value,
+        )
+    }
 
     /** Opens the match dialog on everything waiting (or only [only]). */
     fun startMatching(only: List<CActivity>? = null) {
-        _matching.value = only ?: pending()
+        viewModelScope.launch { _matching.value = only ?: pending() }
     }
 
     /** Leaves [a] unanswered for now; the next sync asks again. */
@@ -69,12 +77,12 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
     fun closeMatching() { _matching.value = emptyList() }
 
     /** Saves which planned session [a] was ([slot] null: extra) and his comment, then moves to the next one. */
-    fun saveMatch(a: CActivity, slot: PlanSlot?, comment: String) {
+    fun saveMatch(a: CActivity, slot: PlanSlot?, comment: String, pain: Map<String, Int>?) {
         _matching.value = _matching.value.filter { it.id != a.id }
         viewModelScope.launch {
             val now = java.time.Instant.now().toString()
             val msg = runCatching {
-                ChicagoLogStore.update(getApplication()) { ActivityMatch.answer(it, a, slot, comment, now) }
+                ChicagoLogStore.update(getApplication()) { ActivityMatch.answer(it, a, slot, comment, now, pain) }
             }.getOrElse { "Couldn't save: ${it.message}" }
             runCatching { RoadStore.refresh(getApplication()) }
             if (msg != null) _events.send(UiEvent.Message(msg))
@@ -102,7 +110,7 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val added = ActivityStore.sync(getApplication()) { _busy.value = it }
-                runCatching { ChicagoLogStore.pull(getApplication()) }
+                runCatching { ChicagoLogStore.pull(getApplication()); ChicagoLogStore.tidy(getApplication()) }
                 _busy.value = null
                 _events.send(UiEvent.Message(newActivitiesMessage(added)))
                 val waiting = pending()

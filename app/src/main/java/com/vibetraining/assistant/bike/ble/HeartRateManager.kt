@@ -34,13 +34,15 @@ class HeartRateManager(appContext: Context) :
         if (hr in 1..255) _heartRate.value = hr
     }
 
-    override fun disconnect() {
-        super.disconnect()
+    /** No strap, no heart rate: the last beat must not stay on screen or go into the ride. */
+    override fun onDisconnected() {
         _heartRate.value = 0
     }
 
-    private companion object {
-        val HEART_RATE_SERVICE: UUID = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
-        val HEART_RATE_MEASUREMENT: UUID = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
+    companion object {
+        private val HEART_RATE_SERVICE: UUID = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
+        private val HEART_RATE_MEASUREMENT: UUID = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
+        /** What a strap advertises. */
+        val SERVICES = listOf(HEART_RATE_SERVICE)
     }
 }

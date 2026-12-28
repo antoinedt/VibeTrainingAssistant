@@ -87,7 +87,18 @@ import com.vibetraining.assistant.bike.session.Workout
 import com.vibetraining.assistant.bike.session.WorkoutLibrary
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
 import kotlinx.coroutines.launch
+import com.vibetraining.assistant.bike.BikeRole
+import com.vibetraining.assistant.bike.data.RideStore
+import com.vibetraining.assistant.bike.session.RideSnapshot
+import com.vibetraining.assistant.data.WeightStore
+import com.vibetraining.assistant.ui.components.LakeCard
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.rounded.Delete
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,6 +111,7 @@ fun BikeSetupScreen(
     onSelect: (Workout) -> Unit,
     onOpen: (Workout, Int) -> Unit,
     onStart: (Workout, BikeSettings) -> Unit,
+    onReopenRide: (RideSnapshot, finish: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val store = remember { BikeSettingsStore(context) }
@@ -110,6 +122,9 @@ fun BikeSetupScreen(
     val hrState by BikeDevices.heartRate.connectionState.collectAsState()
     val hr by BikeDevices.heartRate.heartRate.collectAsState()
     val clickState by BikeDevices.click.connectionState.collectAsState()
+    val saved by BikeDevices.saved.collectAsState()
+    val openRides by RideStore.rides.collectAsState()
+    var throwAway by remember { mutableStateOf<RideSnapshot?>(null) }
     var showGarmin by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     val road by RoadStore.state.collectAsState()
@@ -158,20 +173,35 @@ fun BikeSetupScreen(
             Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            items(openRides, key = { "ride-${it.startMillis}" }) { r ->
+                OpenRideCard(r, onCarryOn = { onReopenRide(r, false) }, onSave = { onReopenRide(r, true) }, onThrowAway = { throwAway = r })
+            }
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Devices", fontWeight = FontWeight.SemiBold)
-                        DeviceRow("Trainer", if (trainerState == TrainerConnectionState.Connected) trainerName ?: "Connected" else "Not connected (demo ride)", onScanTrainer)
-                        DeviceRow("Heart rate", if (hrState == TrainerConnectionState.Connected) (if (hr > 0) "$hr bpm" else "Connected") else "Not connected", onScanHr)
+                        fun status(role: BikeRole, st: TrainerConnectionState, connected: String, none: String): String {
+                            val known = saved[role]?.name
+                            return when {
+                                st == TrainerConnectionState.Connected -> connected
+                                known == null -> none
+                                !BikeDevices.sensor(role).bluetoothOn -> "$known · Bluetooth is off"
+                                st == TrainerConnectionState.Connecting && role == BikeRole.CLICK -> "$known · asleep, press a button on it"
+                                st == TrainerConnectionState.Connecting -> "Looking for $known…"
+                                else -> "$known · not connected"
+                            }
+                        }
                         DeviceRow(
-                            "Zwift Click",
-                            when (clickState) {
-                                TrainerConnectionState.Connected -> "Connected"
-                                TrainerConnectionState.Connecting -> "Asleep, press a button on it"
-                                else -> "Not connected"
-                            },
-                            onScanClick,
+                            "Trainer", status(BikeRole.TRAINER, trainerState, trainerName ?: "Connected", "None yet (demo ride)"),
+                            known = saved[BikeRole.TRAINER] != null, onScanTrainer,
+                        )
+                        DeviceRow(
+                            "Heart rate", status(BikeRole.HEART_RATE, hrState, if (hr > 0) "$hr bpm" else "Connected", "None yet"),
+                            known = saved[BikeRole.HEART_RATE] != null, onScanHr,
+                        )
+                        DeviceRow(
+                            "Zwift Click", status(BikeRole.CLICK, clickState, "Connected", "None yet"),
+                            known = saved[BikeRole.CLICK] != null, onScanClick,
                         )
                     }
                 }
@@ -184,7 +214,7 @@ fun BikeSetupScreen(
                             Column(Modifier.weight(1f)) {
                                 Text("Rider", fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    if (s == null) "…" else "%.0f kg · FTP %d W".format(s.weightKg, s.ftp),
+                                    if (s == null) "…" else "${kgText(s.weightKg.toDouble())} kg · FTP ${s.ftp} W",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -293,7 +323,7 @@ fun BikeSetupScreen(
     }
 
     if (showProfile) settings?.let { s ->
-        var weight by remember { mutableStateOf("%.0f".format(s.weightKg)) }
+        var weight by remember { mutableStateOf(kgText(s.weightKg.toDouble())) }
         var ftp by remember { mutableStateOf(s.ftp.toString()) }
         AlertDialog(
             onDismissRequest = { showProfile = false },
@@ -304,18 +334,44 @@ fun BikeSetupScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(ftp, { ftp = it }, label = { Text("FTP (W)") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    Text("Workout targets are set as a share of FTP.", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "The weight is the one in the Calendar; a change here is saved there for today. " +
+                            "Workout targets are set as a share of FTP.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val wv = weight.replace(',', '.').toFloatOrNull()
+                    val wv = WeightStore.parseKg(weight)
                     val fv = ftp.toIntOrNull()
-                    if (wv != null && fv != null) { scope.launch { store.saveProfile(wv, fv) }; showProfile = false }
+                    if (wv != null && fv != null) {
+                        scope.launch { store.saveFtp(fv) }
+                        if (kgText(wv) != kgText(s.weightKg.toDouble())) WeightStore.set(context, LocalDate.now(), wv)
+                        showProfile = false
+                    }
                     else Toast.makeText(context, "Enter numbers for weight and FTP", Toast.LENGTH_SHORT).show()
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showProfile = false }) { Text("Cancel") } },
+        )
+    }
+    throwAway?.let { r ->
+        AlertDialog(
+            onDismissRequest = { throwAway = null },
+            title = { Text(if (r.logged) "Leave Strava out?" else "Throw this ride away?") },
+            text = {
+                Text(
+                    if (r.logged) "The ride stays in your training log. It just won't be sent to Strava from here."
+                    else "${rideWhen(r)}, ${r.elapsedMs / 60_000} min. This can't be undone.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { RideStore.remove(r.startMillis); throwAway = null }) {
+                    Text(if (r.logged) "Leave it out" else "Throw away", color = Lake.Red)
+                }
+            },
+            dismissButton = { TextButton(onClick = { throwAway = null }) { Text("Keep it") } },
         )
     }
     if (showGarmin) {
@@ -325,14 +381,45 @@ fun BikeSetupScreen(
     }
 }
 
+private fun kgText(kg: Double) = "%.1f".format(Locale.ENGLISH, kg)
+
+private fun rideWhen(r: RideSnapshot): String = Instant.ofEpochMilli(r.startMillis).atZone(ZoneId.systemDefault())
+    .format(DateTimeFormatter.ofPattern("EEE MMM d, HH:mm", Locale.ENGLISH))
+
+/** A ride that still needs something: carrying on, saving, or another try at Strava. */
 @Composable
-private fun DeviceRow(label: String, status: String, onConnect: () -> Unit) {
+private fun OpenRideCard(r: RideSnapshot, onCarryOn: () -> Unit, onSave: () -> Unit, onThrowAway: () -> Unit) {
+    LakeCard(highlighted = true) {
+        Text(
+            when {
+                r.logged -> "Not on Strava yet"
+                r.finished -> "Ride not saved yet"
+                else -> "Unfinished ride"
+            },
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            "${r.workoutName}\n${rideWhen(r)} · ${r.elapsedMs / 60_000} min · ${"%.1f".format(Locale.ENGLISH, r.distance / 1000)} km",
+            style = MaterialTheme.typography.bodyMedium, color = Lake.Text,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!r.finished) PrimaryButton("Carry on", onClick = onCarryOn)
+            if (r.finished) PrimaryButton(if (r.logged) "Try again" else "Save it", onClick = onSave)
+            else SecondaryButton("End and save", onClick = onSave)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onThrowAway) { Icon(Icons.Rounded.Delete, if (r.logged) "Leave Strava out" else "Throw away") }
+        }
+    }
+}
+
+@Composable
+private fun DeviceRow(label: String, status: String, known: Boolean, onConnect: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(label)
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        SecondaryButton("Pair", onClick = onConnect)
+        SecondaryButton(if (known) "Change" else "Pair", onClick = onConnect)
     }
 }
 

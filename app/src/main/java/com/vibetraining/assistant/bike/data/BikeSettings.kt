@@ -7,9 +7,10 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.vibetraining.assistant.bike.session.ResistanceMode
+import com.vibetraining.assistant.data.WeightStore
 import com.vibetraining.assistant.data.dataStore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 
 /** The one rider profile plus the indoor bike section's own choices. */
 data class BikeSettings(
@@ -93,9 +94,12 @@ class BikeSettingsStore(private val context: Context) {
         val COACH = stringPreferencesKey("bike_coach")
     }
 
-    val settings: Flow<BikeSettings> = context.dataStore.data.map { p ->
+    init { WeightStore.init(context) }
+
+    /** The weight is the newest one in the Calendar. The one typed here before the two were joined only stands in until there is one. */
+    val settings: Flow<BikeSettings> = context.dataStore.data.combine(WeightStore.weights) { p, weights ->
         BikeSettings(
-            weightKg = p[K.WEIGHT] ?: 75f,
+            weightKg = WeightStore.latest(weights)?.toFloat()?.coerceIn(30f, 200f) ?: p[K.WEIGHT] ?: 75f,
             ftp = p[K.FTP] ?: 200,
             mode = runCatching { ResistanceMode.valueOf(p[K.MODE] ?: "GEARS") }.getOrDefault(ResistanceMode.GEARS),
             theme = p[K.THEME] ?: "chicago",
@@ -106,10 +110,7 @@ class BikeSettingsStore(private val context: Context) {
         )
     }
 
-    suspend fun saveProfile(weightKg: Float, ftp: Int) = context.dataStore.edit {
-        it[K.WEIGHT] = weightKg.coerceIn(30f, 200f)
-        it[K.FTP] = ftp.coerceIn(50, 600)
-    }
+    suspend fun saveFtp(ftp: Int) = context.dataStore.edit { it[K.FTP] = ftp.coerceIn(50, 600) }
     suspend fun saveMode(mode: ResistanceMode) = context.dataStore.edit { it[K.MODE] = mode.name }
     suspend fun saveTheme(theme: String) = context.dataStore.edit { it[K.THEME] = theme }
     suspend fun saveRider(rider: String) = context.dataStore.edit { it[K.RIDER] = rider }

@@ -1,5 +1,9 @@
 package com.vibetraining.assistant.gym.ui.screens
 
+import com.vibetraining.assistant.gym.data.ExerciseDay
+import com.vibetraining.assistant.gym.data.StrengthProgress
+import com.vibetraining.assistant.gym.data.Suggestion
+import com.vibetraining.assistant.ui.components.PainPicker
 import android.app.Activity
 import android.view.WindowManager
 import android.content.res.Configuration
@@ -128,6 +132,9 @@ fun ActiveWorkoutScreen(
     onFinishEarlyAndSave: () -> Unit,
     onDiscardWorkout: () -> Unit,
     onUpdateNotes: (String) -> Unit,
+    onUpdatePain: (Map<String, Int>) -> Unit,
+    suggestion: Suggestion?,
+    lastTime: ExerciseDay?,
     onExportJsonAs: (CompletedSession) -> Unit,
     onCloseToCalendar: () -> Unit,
     onCloseDone: () -> Unit
@@ -175,7 +182,9 @@ fun ActiveWorkoutScreen(
                     onToggleExerciseTimer = onToggleExerciseTimer,
                     onResetExerciseTimer = onResetExerciseTimer,
                     onCompleteSet = onCompleteSet,
-                    onSkipExercise = onSkipExercise
+                    onSkipExercise = onSkipExercise,
+                    suggestion = suggestion,
+                    lastTime = lastTime
                 )
 
                 WorkoutPhase.REST_BETWEEN_SETS,
@@ -190,6 +199,7 @@ fun ActiveWorkoutScreen(
                     state = state,
                     saveFolder = saveFolder,
                     onUpdateNotes = onUpdateNotes,
+                    onUpdatePain = onUpdatePain,
                     onExportJsonAs = onExportJsonAs,
                     onCloseToCalendar = onCloseToCalendar,
                     onCloseDone = onCloseDone
@@ -322,7 +332,9 @@ private fun ExercisePhaseContent(
     onToggleExerciseTimer: () -> Unit,
     onResetExerciseTimer: () -> Unit,
     onCompleteSet: () -> Unit,
-    onSkipExercise: () -> Unit
+    onSkipExercise: () -> Unit,
+    suggestion: Suggestion?,
+    lastTime: ExerciseDay?
 ) {
     val cfg = state.currentConfig ?: return
     val ex = state.currentExercise
@@ -472,6 +484,27 @@ private fun ExercisePhaseContent(
                             modifier = Modifier.height(52.dp)
                         ) {
                             Text("+${GymFormatters.formatWeight(step)}", fontWeight = FontWeight.Bold, color = CoralPrimary)
+                        }
+                    }
+                    if (lastTime != null) {
+                        Text(
+                            "Last time: ${StrengthProgress.setsLine(lastTime)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    }
+                    if (suggestion != null) {
+                        val w = GymFormatters.formatWeight(suggestion.weight)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Suggested: $w ${suggestion.unit.label}. ${suggestion.reason}.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = CyanAccent,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (state.currentWeightInput.toDoubleOrNull() != suggestion.weight) {
+                                TextButton(onClick = { onWeightInputChanged(w) }) { Text("Use $w", color = CyanAccent) }
+                            }
                         }
                     }
                 }
@@ -867,6 +900,7 @@ private fun SummaryPhaseContent(
     state: ActiveWorkoutState,
     saveFolder: SaveFolderInfo?,
     onUpdateNotes: (String) -> Unit,
+    onUpdatePain: (Map<String, Int>) -> Unit,
     onExportJsonAs: (CompletedSession) -> Unit,
     onCloseToCalendar: () -> Unit,
     onCloseDone: () -> Unit
@@ -937,7 +971,7 @@ private fun SummaryPhaseContent(
                         tint = if (saved) EmeraldSuccess else AmberWarning
                     )
                     Text(
-                        text = if (saved) "Saved · copied to Drive" else (saveResult?.errorMessage ?: "Not saved yet"),
+                        text = if (saved) "Saved" else (saveResult?.errorMessage ?: "Not saved yet"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (saved) EmeraldSuccess else AmberWarning,
                         modifier = Modifier.weight(1f)
@@ -946,6 +980,8 @@ private fun SummaryPhaseContent(
                 }
             }
         }
+
+        PainPicker(state.pain, onChange = onUpdatePain)
 
         // Optional notes
         OutlinedTextField(

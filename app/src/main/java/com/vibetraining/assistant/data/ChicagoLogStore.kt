@@ -68,7 +68,20 @@ object ChicagoLogStore {
         return withTimeoutOrNull(30_000) { drive.readFile(CHICAGO_LOG_FILE) }?.getOrNull()
     }
 
-    private suspend fun writePhone(log: ChicagoLog): String = withContext(Dispatchers.IO) {
+    /** After a Strava sync: an indoor ride that reached Strava another way stops showing twice. */
+    suspend fun tidy(context: Context) {
+        init(context)
+        val log = _log.value
+        if (log.activities.keys.none { it < 0 }) return
+        val start = ChicagoPlan.START.minusDays(7)
+        val strava = ActivityStore.activities.value.values.filter { !it.date.isBefore(start) }
+        if (log.withActivities(strava).withoutDoubles().activities.keys.count { it < 0 } < log.activities.keys.count { it < 0 }) {
+            update(context) { it }
+        }
+    }
+
+    private suspend fun writePhone(raw: ChicagoLog): String = withContext(Dispatchers.IO) {
+        val log = raw.withoutDoubles()
         _log.value = log
         val json = log.toJson()
         file?.let { f -> runCatching { f.writeText(json) } }

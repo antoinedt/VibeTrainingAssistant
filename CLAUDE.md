@@ -5,8 +5,8 @@ Android app (Kotlin + Jetpack Compose) supporting Antoine's Berlin Marathon
 
 ## Build & release pipeline
 
-- `.github/workflows/build.yml` builds a debug APK on every push to `main` and
-  publishes it to the `latest` GitHub release as `VibeTraining.apk`.
+- `.github/workflows/build.yml` runs the unit tests, builds a release APK (shrunk by
+  R8, see `app/proguard-rules.pro`) on every push to `main` and publishes it to the `latest` GitHub release as `VibeTraining.apk`.
 - Download URL:
   https://github.com/antoinedt/VibeTrainingAssistant/releases/download/latest/VibeTraining.apk
 - The workflow does **not** run on branches or PRs — only on `main` — so a

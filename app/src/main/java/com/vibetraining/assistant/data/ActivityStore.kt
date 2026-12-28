@@ -4,6 +4,8 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.time.LocalDate
@@ -23,6 +25,8 @@ object ActivityStore {
     private val _activities = MutableStateFlow<Map<Long, CActivity>>(emptyMap())
     val activities: StateFlow<Map<Long, CActivity>> = _activities.asStateFlow()
     private var loaded = false
+    /** One sync at a time: Home's own and the Calendar's button can meet. */
+    private val mutex = Mutex()
 
     @Synchronized
     fun init(context: Context) {
@@ -34,7 +38,7 @@ object ActivityStore {
     }
 
     /** Fetches what's new from Strava. Returns how many activities were new. */
-    suspend fun sync(context: Context, onStatus: (String) -> Unit = {}): Int {
+    suspend fun sync(context: Context, onStatus: (String) -> Unit = {}): Int = mutex.withLock {
         init(context)
         val token = StravaConnection.accessToken(context, onStatus = onStatus)
         val current = _activities.value
@@ -46,7 +50,7 @@ object ActivityStore {
         val merged = current + fresh.associateBy { it.id }
         write(File(context.applicationContext.filesDir, FILE), merged)
         _activities.value = merged
-        return added
+        added
     }
 
     @Serializable
