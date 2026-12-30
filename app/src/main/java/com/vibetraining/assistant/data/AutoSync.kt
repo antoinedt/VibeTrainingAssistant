@@ -1,6 +1,7 @@
 package com.vibetraining.assistant.data
 
 import android.content.Context
+import com.vibetraining.assistant.road.RepasData
 import com.vibetraining.assistant.road.RoadStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,9 +41,15 @@ object AutoSync {
             runCatching { ChicagoPlanSync.refresh(DriveService(app), 30_000) }
             runCatching { ChicagoLogStore.pull(app); ChicagoLogStore.tidy(app) }
             runCatching { WeightStore.syncWithDrive(app) }
-            runCatching { RoadStore.refresh(app) }
+            refreshRoad(app)
             _status.value = if (res.isSuccess) SyncStatus(at = System.currentTimeMillis())
             else _status.value.copy(running = false, error = "Strava sync didn't work. Tap to try again.")
         }
+    }
+
+    /** Meals and drinks first: a week isn't graded without them. */
+    private suspend fun refreshRoad(app: Context) {
+        runCatching { RepasData.init(app); RepasData.refresh(DriveService(app)) }
+        runCatching { RoadStore.refresh(app) }
     }
 }

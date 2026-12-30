@@ -9,6 +9,7 @@ import com.vibetraining.assistant.data.ChicagoPlan
 import com.vibetraining.assistant.data.ChicagoPlanOverrides
 import com.vibetraining.assistant.data.ChicagoPlanSync
 import com.vibetraining.assistant.data.DriveMirror
+import com.vibetraining.assistant.data.DriveService
 import com.vibetraining.assistant.data.GymLink
 import com.vibetraining.assistant.gym.data.GymRepository
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Road to Chicago state: worked out from the activities, gym sessions and plan, with what
@@ -55,6 +58,8 @@ object RoadStore {
     /** Works the state out again from what is on the phone. Saves when something new was settled. */
     suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
         init(context)
+        // Before the data itself: a sync ending in between then only makes this too old, never too new.
+        val fresh = freshness(context)
         val sessions = runCatching { GymRepository(context.applicationContext).loadAllCompletedSessions() }.getOrDefault(emptyList())
         val log = ChicagoLogStore.log.value
         // Each session once, also when it is both in the app and on Strava.
@@ -73,6 +78,7 @@ object RoadStore {
                 rules = RoadRulesStore.state.value,
                 meals = RepasData.days.value,
                 checkins = log.checkins,
+                fresh = fresh,
             )
         }
         _state.value = st
@@ -81,6 +87,17 @@ object RoadStore {
             write()
             scope.launch { runCatching { push(context) } }
         }
+    }
+
+    private fun freshness(context: Context): DataFreshness {
+        fun day(at: Long?) = at?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+        return DataFreshness(
+            // Always waited for: on a new phone, not connected yet, a week would be graded without its runs.
+            needStrava = true,
+            stravaOn = day(ActivityStore.syncedAt),
+            repasReadable = DriveService(context).isSignedIn(),
+            repasOn = day(RepasData.readAt),
+        )
     }
 
     /** Merges the Drive copy in, then works the state out and saves both copies. */

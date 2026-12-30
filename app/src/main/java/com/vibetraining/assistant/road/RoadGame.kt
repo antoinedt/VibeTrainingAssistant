@@ -11,6 +11,7 @@ import com.vibetraining.assistant.data.PlannedItem
 import kotlinx.serialization.Serializable
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.max
@@ -24,7 +25,7 @@ import kotlin.math.roundToInt
  *    calendar, from the plan's start (Dec 21) to race day (Oct 10), so he arrives on race
  *    day. Each big city on the way is a milestone, reached on its date.
  *  - Sarge's verdict: every plan week gets a grade once it is over (settled on the
- *    Tuesday, so Monday's Strava sync is in). It rewards what Antoine asked for: no
+ *    Tuesday, or later: once Strava and Repas were read that day or after, see DataFreshness). It rewards what Antoine asked for: no
  *    injury (no big jumps, long run not past the plan), running the planned km, and
  *    two weight sessions.
  *  - Points: every run, ride, lift and other activity earns points, plus points for
@@ -169,11 +170,13 @@ data class WeekVerdict(
     val grade: String,
     val score: Int,
     val line: String,
-    /** False for the week in progress and for a week not yet graded (graded on its Tuesday). */
+    /** False for the week in progress and for a week not yet graded (see [RoadGame.compute]). */
     val settled: Boolean,
     /** Points so far; grade and streak points are added when Sarge grades the week. */
     val points: WeekPoints = WeekPoints(0, emptyList()),
     val habits: WeekHabits = WeekHabits(),
+    /** Past its grade day but not graded: the sources ([DataFreshness]) with no data that recent yet. */
+    val waitingFor: List<String> = emptyList(),
 )
 
 @Serializable
@@ -580,6 +583,19 @@ object RoadGame {
         return bits.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
 
+    /** When a week without a grade gets it. */
+    fun gradeWhen(w: WeekVerdict): String {
+        if (w.waitingFor.isEmpty()) return "Sarge grades it on Tuesday ${GRADE_DAY.format(gradeDay(w.monday))}, or at the first sync after."
+        return "Sarge grades it once " + w.waitingFor.joinToString(" and ") {
+            if (it == DataFreshness.STRAVA) "Strava has synced" else "$it has been read"
+        } + "."
+    }
+
+    private val GRADE_DAY = DateTimeFormatter.ofPattern("MMM d", java.util.Locale.ENGLISH)
+
+    /** The Tuesday after the week starting [monday]: the first day it can be graded. */
+    fun gradeDay(monday: LocalDate): LocalDate = monday.plusDays(8)
+
     fun streakLabel(kind: String, n: Int) = when (kind) {
         "plan" -> "B or better, $n weeks in a row"
         "lifts" -> "Two lifts, $n weeks in a row"
@@ -668,7 +684,8 @@ object RoadGame {
     /**
      * Works the whole state out. [saved] holds what must not change; the result's
      * second value is the new save (with weeks newly graded, bosses started or ended,
-     * unlocks newly earned).
+     * unlocks newly earned). A week is graded from its Tuesday on, once [fresh] says the data
+     * is from that day or later; until then its points are provisional and nothing is saved for it.
      */
     fun compute(
         today: LocalDate,
@@ -681,6 +698,7 @@ object RoadGame {
         rules: RoadRules = RoadRules(version = -1),
         meals: Map<LocalDate, MealDay> = emptyMap(),
         checkins: Map<Long, CheckIn> = emptyMap(),
+        fresh: DataFreshness = DataFreshness(),
     ): Pair<RoadState, RoadSave> {
         // An activity matched to a planned session counts in the week that session was planned.
         val activities = activities.map { a ->
@@ -711,7 +729,7 @@ object RoadGame {
             val target = target(monday, plan, overrides, recentKm.toList(), recentLongest)
             val isCurrent = monday == thisMonday
             val done = done(monday, runs, gymDays, if (isCurrent) today else null, checkins, inRange)
-            val gradeDay = monday.plusDays(8) // the Tuesday after
+            val gradeDay = gradeDay(monday)
             val sv = savedV[n]
             val weekActs = inRange.filter { !it.date.isBefore(monday) && !it.date.isAfter(monday.plusDays(6)) }
             fun nextStreaks(hits: Map<String, Boolean>): Map<String, Int> =
@@ -734,14 +752,16 @@ object RoadGame {
                     val h = habits(monday, meals, rules, if (isCurrent) today else null)
                     val s = score(target, done, prevKm, h, rules)
                     val g = Grade.of(s)
-                    val settledNow = !today.isBefore(gradeDay)
+                    val due = !today.isBefore(gradeDay)
+                    val waitingFor = if (due) fresh.missing(gradeDay) else emptyList()
+                    val settledNow = due && waitingFor.isEmpty()
                     val pts = if (settledNow) {
                         val st = nextStreaks(streakHits(g, done.runs, target.runs, done.gymDays, liftsAsked(target, rules)))
                         streak.putAll(st)
                         weekPoints(rules, target, weekActs, done.gymDays, g, st, h, checkins)
                     } else weekPoints(rules, target, weekActs.filter { !it.date.isAfter(today) }, done.gymDays, h = h, checkins = checkins)
                     val pain = weekActs.any { a -> checkins[a.id]?.let(ActivityMatch::hurt) == true }
-                    val v = WeekVerdict(n, monday, target, done, g, s, sargeLine(n, g, target, done, prevKm, h, rules, pain), settledNow, pts, h)
+                    val v = WeekVerdict(n, monday, target, done, g, s, sargeLine(n, g, target, done, prevKm, h, rules, pain), settledNow, pts, h, waitingFor)
                     if (v.settled) savedV[n] = SavedVerdict(n, monday.toString(), g, s, v.line, round1(done.km), round1(target.km),
                         done.runs, target.runs, done.gymDays, round1(done.longest), now,
                         pts.total, pts.parts.toMap(), rules.version, liftsAsked(target, rules),
@@ -773,8 +793,8 @@ object RoadGame {
             bosses.values.filter { it.status == "active" }.forEach { b ->
                 val ev = evaluate(b, today, runs, gymDays, weekFn, settled + listOfNotNull(current))
                 if (ev.won) { bosses[b.level] = b.copy(status = "won", doneOn = ev.on.toString(), savedAt = now); changed = true }
-                // A day of grace after the window, for a run that syncs late.
-                else if (today.isAfter(LocalDate.parse(b.to).plusDays(1))) { bosses[b.level] = b.copy(status = "escaped", doneOn = b.to, savedAt = now); changed = true }
+                // A day of grace after the window, for a run that syncs late, and not before a sync made after it.
+                else if (LocalDate.parse(b.to).plusDays(2).let { !today.isBefore(it) && fresh.stravaIn(it) }) { bosses[b.level] = b.copy(status = "escaped", doneOn = b.to, savedAt = now); changed = true }
             }
             if (bosses.values.none { it.status == "active" }) {
                 val level = rules.levelFor(xpNow())

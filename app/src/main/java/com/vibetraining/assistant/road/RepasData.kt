@@ -30,24 +30,44 @@ data class MealDay(
  */
 object RepasData {
     private const val CACHE = "repas_cache.json"
+    private const val READ_AT = "repas_read_at.txt"
 
     private val _days = MutableStateFlow<Map<LocalDate, MealDay>>(emptyMap())
     val days: StateFlow<Map<LocalDate, MealDay>> = _days
     private var cacheFile: File? = null
+    private var readAtFile: File? = null
 
+    /** When Drive last gave the Repas file, or answered that there is none (epoch ms). Null: never, or not known. */
+    @Volatile
+    var readAt: Long? = null
+        private set
+
+    @Synchronized
     fun init(context: Context) {
         if (cacheFile != null) return
         val f = File(context.filesDir, CACHE)
         cacheFile = f
-        runCatching { parse(f.readText()) }.getOrNull()?.let { _days.value = it }
+        val cached = runCatching { parse(f.readText()) }.getOrNull()
+        cached?.let { _days.value = it }
+        val r = File(context.filesDir, READ_AT)
+        readAtFile = r
+        // A damaged copy has lost its meals, so its time doesn't count either.
+        if (cached != null || !f.exists()) readAt = runCatching { r.readText().trim().toLong() }.getOrNull()
     }
 
     suspend fun refresh(drive: DriveService, timeoutMs: Long = 30_000) {
         if (!drive.isSignedIn()) return
-        val text = withTimeoutOrNull(timeoutMs) { drive.readRepas() }?.getOrNull() ?: return
-        val parsed = runCatching { parse(text) }.getOrNull() ?: return
-        _days.value = parsed
-        cacheFile?.let { f -> runCatching { f.writeText(text) } }
+        val startedAt = System.currentTimeMillis()
+        val read = withTimeoutOrNull(timeoutMs) { drive.readRepas() } ?: return
+        if (read.isFailure) return
+        val text = read.getOrNull() // null: there is no Repas file
+        if (text != null) {
+            val parsed = runCatching { parse(text) }.getOrNull() ?: return
+            _days.value = parsed
+            cacheFile?.let { f -> if (runCatching { f.writeText(text) }.isFailure) return }
+        }
+        readAt = startedAt
+        readAtFile?.let { f -> runCatching { f.writeText("$startedAt") } }
     }
 
     fun parse(text: String): Map<LocalDate, MealDay> {
