@@ -157,7 +157,7 @@ fun RoadScreen(onBack: () -> Unit, vm: RoadViewModel = viewModel()) {
                     Text("Training starts Monday, ${DAY.format(st.start)}.", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "From then, the runner leaves Montréal and moves along the road with the calendar, to reach Chicago on race day. " +
-                            "Sarge grades each week on the Tuesday after it. Runs, rides, lifts and the plan all earn points for levels.",
+                            "Sarge grades each week on the Tuesday after it, or at the first sync after that. Runs, rides, lifts and the plan all earn points for levels.",
                         style = MaterialTheme.typography.bodyMedium, color = Lake.Muted,
                     )
                 }
@@ -358,7 +358,7 @@ private fun ThisWeek(w: WeekVerdict, st: RoadState) {
                 style = MaterialTheme.typography.bodySmall, color = Lake.Yellow,
             )
         }
-        Text("Sarge grades it on Tuesday ${DAY.format(w.monday.plusDays(8))}. Grade and streak points come then.",
+        Text("${RoadGame.gradeWhen(w)} Grade and streak points come then.",
             style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
     }
 }
@@ -421,7 +421,7 @@ private fun VerdictCard(w: WeekVerdict) {
                     }
                     Text("+${w.points.total} points", style = MaterialTheme.typography.bodySmall, color = gradeColor(w.grade))
                 } else {
-                    Text("Sarge grades it on Tuesday. +${w.points.total} points so far.", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
+                    Text("${RoadGame.gradeWhen(w)} +${w.points.total} points so far.", style = MaterialTheme.typography.bodySmall, color = Lake.Muted)
                 }
                 if (open) PointParts(w.points)
             }
@@ -438,7 +438,7 @@ private fun HowItWorks(r: RoadRules) {
             fun n(v: Double) = if (v == v.roundToInt().toDouble()) "${v.roundToInt()}" else String.format(Locale.US, "%.2f", v).trimEnd('0')
             Text(
                 "The map follows the calendar: the runner leaves Montréal when training starts and reaches Chicago on race day. " +
-                    "Each big city on the way is a milestone. Sarge grades each week on the Tuesday after it: on plan, two lifts, no big jumps " +
+                    "Each big city on the way is a milestone. Sarge grades each week on the Tuesday after it, or at the first sync after that: on plan, two lifts, no big jumps " +
                     "and no long run past the plan.\n\n" +
                     "Points: ${n(r.run.perKm)} per run km, ${n(r.ride.perMin * 60)} per hour on the bike, ${n(r.weights.perSession)} per gym day, " +
                     "${n(r.other.perMin * 60)} per hour of anything else. Run km past ${(r.plan.runKmCapOfPlan * 100).roundToInt()}% of the plan earn nothing.\n\n" +

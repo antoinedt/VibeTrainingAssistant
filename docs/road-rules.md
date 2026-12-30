@@ -5,7 +5,11 @@ The app reads the newest `road_rules_<n>.json` in the Drive folder VibeTrainingA
 rules, which are the same as the newest `docs/road_rules_<n>.json` (now `road_rules_2.json`). Any field left out keeps its built-in
 value, so a file can hold only what changes.
 
-A plan week gets its points when Sarge grades it (the Tuesday after the week). Those points are
+A plan week gets its points when Sarge grades it: on the Tuesday after the week, or later, once
+Strava has synced and the Repas file has been read on that Tuesday or after. A failed sync or read
+doesn't count, and the week keeps a provisional score until then. Repas is not waited for
+without a Google sign-in or when Drive has no Repas file. A boss doesn't
+get away before a Strava sync made two days or more after its last day. Those points are
 kept in `road_to_chicago.json` with the rules version used, so a new rules file only changes
 weeks not graded yet. Levels and the boss reward always use the newest rules, so a change to
 `levels` moves the level right away: never make a level harder to reach than the one he is on.
