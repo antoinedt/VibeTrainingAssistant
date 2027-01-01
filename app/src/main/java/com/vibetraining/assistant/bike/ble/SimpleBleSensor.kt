@@ -14,6 +14,8 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelUuid
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +55,9 @@ abstract class SimpleBleSensor(
     override val bluetoothOn: Boolean get() = adapter?.isEnabled == true
     private val opQueue = ArrayDeque<() -> Unit>()
     private var opInFlight = false
+    /** Goes up with every operation, so a late timeout can't end the next one. */
+    private var opNumber = 0
+    private val main = Handler(Looper.getMainLooper())
     /** The sensor finished connecting and nobody disconnected it since. */
     @Volatile private var established = false
     /** The state to go back to when a scan ends without connecting anything new. */
@@ -66,6 +71,9 @@ abstract class SimpleBleSensor(
 
     /** Called once subscriptions are set up, e.g. to send a handshake. */
     protected open fun onConnected(gatt: BluetoothGatt) {}
+
+    /** Told each step of the connection, for a log. */
+    protected open fun trace(text: String) {}
 
     /** Called when the link ends, whoever ended it. */
     protected open fun onDisconnected() {}
@@ -177,6 +185,7 @@ abstract class SimpleBleSensor(
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (gatt != null && gatt !== g) return // a link that was replaced since
+            trace("${if (newState == BluetoothProfile.STATE_CONNECTED) "Connected" else "Disconnected"} (status $status)")
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> g.discoverServices()
                 BluetoothProfile.STATE_DISCONNECTED -> {
@@ -198,12 +207,14 @@ abstract class SimpleBleSensor(
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                trace("Reading its services failed (status $status)")
                 _connectionState.value = TrainerConnectionState.Failed
                 return
             }
             val found = subscriptions.mapNotNull { sub ->
                 g.getService(sub.service)?.getCharacteristic(sub.characteristic)?.let { it to sub.indicate }
             }
+            trace("Channels to listen to: " + found.joinToString { (ch, _) -> ch.uuid.toString().take(8) }.ifEmpty { "none" })
             if (found.isEmpty()) {
                 // Nothing here to listen to, so don't claim to be connected.
                 endLink()
@@ -233,11 +244,13 @@ abstract class SimpleBleSensor(
 
         @Suppress("DEPRECATION")
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
+            trace("Listening to ${d.characteristic.uuid.toString().take(8)}: ${if (status == BluetoothGatt.GATT_SUCCESS) "yes" else "refused (status $status)"}")
             operationCompleted()
         }
 
         @Suppress("DEPRECATION")
         override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) trace("Sending failed (status $status)")
             operationCompleted()
         }
     }
@@ -260,7 +273,17 @@ abstract class SimpleBleSensor(
         if (opInFlight) return
         val next = opQueue.poll() ?: return
         opInFlight = true
+        val number = ++opNumber
+        // Android sometimes never answers; without this, nothing would be sent or heard again.
+        main.postDelayed({ timedOut(number) }, OP_TIMEOUT_MS)
         next()
+    }
+
+    @Synchronized
+    private fun timedOut(number: Int) {
+        if (!opInFlight || number != opNumber) return
+        trace("No answer from Bluetooth, going on")
+        operationCompleted()
     }
 
     @Synchronized
@@ -274,6 +297,7 @@ abstract class SimpleBleSensor(
         g.setCharacteristicNotification(ch, true)
         val cccd = ch.getDescriptor(TrainerProfiles.CLIENT_CHARACTERISTIC_CONFIG)
         if (cccd == null) {
+            trace("Can't listen to ${ch.uuid.toString().take(8)}")
             operationCompleted()
             return
         }
@@ -282,7 +306,10 @@ abstract class SimpleBleSensor(
         } else {
             BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         }
-        if (!g.writeDescriptor(cccd)) operationCompleted()
+        if (!g.writeDescriptor(cccd)) {
+            trace("Android refused to listen to ${ch.uuid.toString().take(8)}")
+            operationCompleted()
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -293,6 +320,13 @@ abstract class SimpleBleSensor(
             BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         }
         ch.value = payload
-        if (!g.writeCharacteristic(ch)) operationCompleted()
+        if (!g.writeCharacteristic(ch)) {
+            trace("Android refused to send")
+            operationCompleted()
+        }
+    }
+
+    private companion object {
+        const val OP_TIMEOUT_MS = 5_000L
     }
 }

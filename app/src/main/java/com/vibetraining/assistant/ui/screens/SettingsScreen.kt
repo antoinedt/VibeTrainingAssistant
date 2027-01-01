@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onClickCheck: () -> Unit) {
     val context = LocalContext.current
     val prefsManager = remember { PreferencesManager(context) }
     val scope = rememberCoroutineScope()
@@ -216,6 +216,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                 onSyncWithDrive = { gym.syncWithDrive() },
                 onRestoreStarterTemplates = { gym.restoreStarterTemplates() }
             )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            SectionLabel("Zwift Click")
+            Text(
+                text = "Buttons do nothing? See live what the Click sends and where it goes wrong.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            SecondaryButton("Troubleshoot the Click", onClick = onClickCheck, modifier = Modifier.fillMaxWidth())
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             SectionLabel("App version")

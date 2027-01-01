@@ -195,7 +195,7 @@ fun BikeRideScreen(
             }
         } else {
             Text(
-                "ERG: the trainer holds $target W for you.",
+                "ERG: the trainer holds $target W for you. Shifting does nothing.",
                 color = Lake.Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
             )
         }
