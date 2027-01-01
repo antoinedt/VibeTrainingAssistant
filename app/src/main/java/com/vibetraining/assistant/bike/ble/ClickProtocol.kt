@@ -27,8 +27,10 @@ object ClickProtocol {
     val RIDE_ON = "RideOn".toByteArray(Charsets.US_ASCII)
 
     /** What to write after connecting so the pod starts sending its buttons. */
-    fun handshake(pod: Int?): List<ByteArray> =
-        if (pod == POD_V1) listOf(RIDE_ON)
+    fun handshake(pod: Int?): List<ByteArray> = handshake(firstGeneration = pod == POD_V1)
+
+    fun handshake(firstGeneration: Boolean): List<ByteArray> =
+        if (firstGeneration) listOf(RIDE_ON)
         else listOf(RIDE_ON + byteArrayOf(0x02, 0x03), byteArrayOf(0x00, 0x08, 0x00), byteArrayOf(0x00, 0x08, 0x10))
 
     fun podName(pod: Int?): String = when (pod) {

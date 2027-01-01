@@ -10,10 +10,16 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -29,6 +35,14 @@ class ZwiftClickManager(appContext: Context) :
 
     private val _gearEvents = MutableSharedFlow<GearShift>(extraBufferCapacity = 8)
     val gearEvents: SharedFlow<GearShift> = _gearEvents.asSharedFlow()
+
+    private val _stats = MutableStateFlow(ClickStats())
+    /** What came in since it last connected, for the troubleshooting screen. */
+    val stats: StateFlow<ClickStats> = _stats.asStateFlow()
+
+    private val _log = MutableStateFlow<List<ClickLogLine>>(emptyList())
+    /** What was said both ways, newest last. Holds no device address, so it can be shared. */
+    val log: StateFlow<List<ClickLogLine>> = _log.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var keepAlive: Job? = null
@@ -63,17 +77,37 @@ class ZwiftClickManager(appContext: Context) :
 
     override fun onConnected(gatt: BluetoothGatt) {
         held = emptySet()
+        val pod = pods[gatt.device.address]
+        _stats.value = ClickStats(pod = pod)
+        trace("Ready: ${ClickProtocol.podName(pod)}, type ${pod ?: "unknown"}")
         keepAlive?.cancel()
         keepAlive = scope.launch {
-            ClickProtocol.handshake(pods[gatt.device.address]).forEach {
-                send(it)
-                delay(HANDSHAKE_GAP_MS)
-            }
+            greet(firstGeneration = pod == ClickProtocol.POD_V1)
+            delay(ANSWER_MS)
+            // Not a word back: it may be the other generation than it looked.
+            if (_stats.value.received == 0) greet(firstGeneration = pod != ClickProtocol.POD_V1)
             while (isActive) {
                 delay(KEEP_ALIVE_MS)
                 send(ClickProtocol.RIDE_ON)
             }
         }
+    }
+
+    private suspend fun greet(firstGeneration: Boolean) {
+        trace("Wake-up sent, ${if (firstGeneration) "first" else "second"} generation")
+        ClickProtocol.handshake(firstGeneration).forEach {
+            send(it)
+            delay(HANDSHAKE_GAP_MS)
+        }
+    }
+
+    /** Sends the wake-up again, as the chosen generation expects it. */
+    fun wakeUp(firstGeneration: Boolean) {
+        scope.launch { greet(firstGeneration) }
+    }
+
+    override fun trace(text: String) {
+        _log.update { it.plusLine(LocalTime.now().format(CLOCK), text) }
     }
 
     override fun onDisconnected() {
@@ -82,9 +116,16 @@ class ZwiftClickManager(appContext: Context) :
     }
 
     override fun onNotification(characteristic: UUID, value: ByteArray) {
+        trace("${if (characteristic == ZWIFT_MEASUREMENT) "Message" else "Answer"}: ${value.hex()}")
+        _stats.update { it.copy(received = it.received + 1) }
         if (characteristic != ZWIFT_MEASUREMENT) return
         val now = ClickProtocol.heldShifts(value) ?: return
-        (now - held).forEach { _gearEvents.tryEmit(it) }
+        _stats.update { it.copy(buttonMessages = it.buttonMessages + 1) }
+        (now - held).forEach { shift ->
+            trace("Press: ${if (shift == GearShift.UP) "harder" else "easier"}")
+            _stats.update { it.copy(shifts = it.shifts + 1, lastShift = shift) }
+            _gearEvents.tryEmit(shift)
+        }
         held = now
     }
 
@@ -96,6 +137,8 @@ class ZwiftClickManager(appContext: Context) :
 
     companion object {
         private const val HANDSHAKE_GAP_MS = 100L
+        private const val ANSWER_MS = 4_000L
+        private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
         private const val KEEP_ALIVE_MS = 3_000L
 
         private val ZWIFT_SERVICE: UUID = UUID.fromString("00000001-19ca-4651-86e5-fa29dcdd09d1")

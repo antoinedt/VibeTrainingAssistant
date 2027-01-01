@@ -30,6 +30,7 @@ import com.vibetraining.assistant.bike.session.RideSnapshot
 import com.vibetraining.assistant.bike.session.RideStatus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.vibetraining.assistant.bike.ble.ClickProtocol
 import com.vibetraining.assistant.bike.ble.GearShift
 import com.vibetraining.assistant.bike.data.BikeRiders
 import com.vibetraining.assistant.bike.data.BikeSettings
@@ -143,6 +144,7 @@ fun BikeSection(onBack: () -> Unit) {
         ) { page = Page.Setup }
         Page.ScanClick -> {
             var lastShift by remember { mutableStateOf<GearShift?>(null) }
+            val stats by BikeDevices.click.stats.collectAsState()
             LaunchedEffect(Unit) { BikeDevices.click.gearEvents.collect { lastShift = it } }
             SensorScanScreen(
                 "Zwift Click",
@@ -151,7 +153,9 @@ fun BikeSection(onBack: () -> Unit) {
                 connectedNote = when (lastShift) {
                     GearShift.UP -> "It works: harder gear"
                     GearShift.DOWN -> "It works: easier gear"
-                    null -> "Press a button on the Click to test it."
+                    null ->
+                        if (stats.pod == ClickProtocol.POD_V2_MINUS) "This is the − side, which is locked to Zwift. Scan again and pick the + side."
+                        else "Press a button on the Click to test it. If nothing happens, see Settings, Zwift Click."
                 },
             ) { page = Page.Setup }
         }
